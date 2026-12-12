@@ -13,6 +13,7 @@ import (
 	"github.com/maidulcu/masaar-crm/internal/domain"
 	"github.com/maidulcu/masaar-crm/internal/einvoice"
 	"github.com/maidulcu/masaar-crm/internal/jobs"
+	"github.com/maidulcu/masaar-crm/internal/jurisdiction"
 	"github.com/maidulcu/masaar-crm/internal/repo"
 )
 
@@ -116,6 +117,9 @@ func (h *EInvoiceHandler) load(c *fiber.Ctx) (*domain.VATInvoice, *einvoiceBody,
 }
 
 func missing(c *fiber.Ctx, err error) error {
+	if errors.Is(err, einvoice.ErrOutOfScope) {
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error(), "out_of_scope": true})
+	}
 	var me *einvoice.MissingError
 	if errors.As(err, &me) {
 		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": me.Error(), "missing": me.Fields})
@@ -125,10 +129,11 @@ func missing(c *fiber.Ctx, err error) error {
 
 // Status godoc
 // @Summary      An invoice's e-invoice status
+// @Description  type_code: 380/381 (tax invoice / credit note) or 480/81 (commercial: only exempt or out-of-scope lines, or a seller not registered for VAT). deadline: last day to issue the e-invoice, 14 business days after the invoice date (public holidays not counted); overdue when it has passed and nothing was accepted or is in progress.
 // @Tags         E-invoicing
 // @Produce      json
 // @Param        id  path  string  true  "Invoice ID"
-// @Success      200  {object}  object{provider=string,einvoice=repo.EInvoice,credit_reasons=[]string}
+// @Success      200  {object}  object{provider=string,einvoice=repo.EInvoice,credit_reasons=[]string,type_code=string,deadline=string,overdue=bool}
 // @Security     BearerAuth
 // @Router       /invoices/{id}/einvoice [get]
 func (h *EInvoiceHandler) Status(c *fiber.Ctx) error {
@@ -148,6 +153,25 @@ func (h *EInvoiceHandler) Status(c *fiber.Ctx) error {
 		resp["einvoice"] = e
 	case !errors.Is(err, pgx.ErrNoRows):
 		return serverError(c, err)
+	}
+	if inv, err := h.invoices.GetByID(c.Context(), id); err == nil {
+		seller, _, err := h.einvoices.Seller(c.Context())
+		if err != nil {
+			return serverError(c, err)
+		}
+		d := &einvoice.Document{Kind: einvoice.KindInvoice, Seller: seller}
+		if inv.Kind == domain.KindCreditNote {
+			d.Kind = einvoice.KindCreditNote
+		}
+		for _, l := range inv.Lines {
+			d.Lines = append(d.Lines, einvoice.Line{Category: l.VATCategory})
+		}
+		ae := jurisdiction.MustFor("AE")
+		deadline := einvoice.IssueDeadline(inv.IssuedAt.In(ae.Location()), ae.Weekend)
+		resp["type_code"] = d.TypeCode()
+		resp["deadline"] = deadline.Format("2006-01-02")
+		done := e != nil && (e.Status == einvoice.StatusAccepted || e.Status == einvoice.StatusSubmitted)
+		resp["overdue"] = !done && time.Now().In(ae.Location()).After(deadline.AddDate(0, 0, 1))
 	}
 	return c.JSON(resp)
 }

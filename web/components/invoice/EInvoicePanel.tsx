@@ -38,6 +38,13 @@ const STATUS: Record<string, { ar: string; en: string; cls: string }> = {
   error: { ar: 'تعذر الإرسال', en: 'Not delivered', cls: 'bg-amber-50 text-amber-700' },
 }
 
+const TYPE_LABELS: Record<string, [string, string]> = {
+  '380': ['فاتورة ضريبية', 'Tax invoice'],
+  '381': ['إشعار دائن ضريبي', 'Tax credit note'],
+  '480': ['فاتورة تجارية (بدون ضريبة)', 'Commercial invoice (no VAT)'],
+  '81': ['إشعار دائن تجاري', 'Commercial credit note'],
+}
+
 const inputCls = 'w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500'
 const labelCls = 'block text-xs font-medium text-gray-600 mb-1'
 
@@ -73,6 +80,10 @@ export function EInvoicePanel({ invoice, isAdmin }: { invoice: VATInvoice; isAdm
 
   const set = (k: keyof EInvoiceParty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setBuyer((b) => ({ ...b, [k]: e.target.value }))
+  const toggle = (k: 'individual' | 'no_participant_id') => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setBuyer((b) => ({ ...b, [k]: e.target.checked }))
+  const individual = !!buyer.individual
+  const typeLabel = state.type_code && TYPE_LABELS[state.type_code]
   const body = () => ({ buyer, credit_reason: isCredit ? creditReason : undefined, due_date: !isCredit && dueDate ? dueDate : undefined })
 
   const run = async (f: () => Promise<unknown>) => {
@@ -102,6 +113,15 @@ export function EInvoicePanel({ invoice, isAdmin }: { invoice: VATInvoice; isAdm
         {rec && (
           <span className={clsx('px-2 py-0.5 rounded-full text-xs font-medium', STATUS[rec.status]?.cls)}>
             {t(STATUS[rec.status]?.ar ?? rec.status, STATUS[rec.status]?.en ?? rec.status)}
+          </span>
+        )}
+        {typeLabel && (
+          <span className="text-xs text-gray-500" dir="ltr">{t(...typeLabel)} · {state.type_code}</span>
+        )}
+        {state.deadline && (!rec || rec.status === 'rejected' || rec.status === 'error') && !individual && (
+          <span className={clsx('text-xs', state.overdue ? 'text-red-700 font-medium' : 'text-gray-500')}>
+            {state.overdue ? t('تجاوز موعد الإصدار: ', 'Issue deadline passed: ') : t('أصدرها قبل ', 'Issue by ')}
+            {state.deadline}
           </span>
         )}
         {!enabled && (
@@ -140,13 +160,42 @@ export function EInvoicePanel({ invoice, isAdmin }: { invoice: VATInvoice; isAdm
             {t('تتطلب الفاتورة الإلكترونية بيانات المشتري التالية بالإضافة إلى الفاتورة الضريبية. تحقق من المتطلبات مع مزود الخدمة المعتمد.',
               "An e-invoice needs these buyer details on top of the tax invoice. Check the requirements with your accredited service provider.")}
           </p>
+          <div className="space-y-2">
+            <label className="flex items-start gap-2 text-sm text-gray-700">
+              <input type="checkbox" className="mt-1" checked={individual} onChange={toggle('individual')} />
+              <span>
+                {t('المشتري فرد وليس شركة', 'The buyer is an individual, not a business')}
+                <span className="block text-xs text-gray-500">
+                  {t('التوريد للأفراد خارج نطاق الفوترة الإلكترونية: تكفي الفاتورة الضريبية العادية.',
+                    'Supplies to individuals are outside e-invoicing: the regular tax invoice is enough.')}
+                </span>
+              </span>
+            </label>
+            {!individual && (
+              <label className="flex items-start gap-2 text-sm text-gray-700">
+                <input type="checkbox" className="mt-1" checked={!!buyer.no_participant_id} onChange={toggle('no_participant_id')} />
+                <span>
+                  {t('المشتري غير مسجل في نظام الفوترة الإلكترونية بعد', 'The buyer is not on e-invoicing yet')}
+                  <span className="block text-xs text-gray-500">
+                    {t('تُرسل إلى العنوان المحدد 0235:9900000098، ويجب إرسال الفاتورة الضريبية العادية (PDF) أيضاً.',
+                      'Sent to the predefined address 0235:9900000098; also send the regular tax invoice (PDF).')}
+                  </span>
+                </span>
+              </label>
+            )}
+          </div>
+          {!individual && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="ei-name" className={labelCls}>{t('اسم المشتري', 'Buyer name')}</label>
               <input id="ei-name" className={inputCls} value={buyer.name ?? ''} onChange={set('name')} />
             </div>
             <div>
-              <label htmlFor="ei-tin" className={labelCls}>{t('رقم التعريف الضريبي (10 أرقام)', 'TIN (10 digits)')}</label>
+              <label htmlFor="ei-tin" className={labelCls}>
+                {buyer.no_participant_id
+                  ? t('رقم التعريف الضريبي (10 أرقام، أو رقم التسجيل الضريبي)', 'TIN (10 digits, or give the TRN)')
+                  : t('رقم التعريف الضريبي (10 أرقام)', 'TIN (10 digits)')}
+              </label>
               <input id="ei-tin" dir="ltr" inputMode="numeric" className={inputCls} value={buyer.tin ?? ''} onChange={set('tin')} />
             </div>
             <div>
@@ -213,6 +262,8 @@ export function EInvoicePanel({ invoice, isAdmin }: { invoice: VATInvoice; isAdm
               </div>
             )}
           </div>
+          )}
+          {!individual && (
           <div className="flex flex-wrap gap-2 pt-1">
             <button type="button" disabled={busy}
               onClick={() => run(() => api.einvoice.exportXML(invoice.id, body(), `${invoice.invoice_no}.xml`))}
@@ -226,6 +277,7 @@ export function EInvoicePanel({ invoice, isAdmin }: { invoice: VATInvoice; isAdm
               </button>
             )}
           </div>
+          )}
         </div>
       )}
       {error && <p role="alert" className="px-6 pb-4 text-xs text-red-600">{error}</p>}
