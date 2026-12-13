@@ -51,8 +51,11 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	if (c.WAAppID != "") != (c.WAEmbeddedSignupConfigID != "") {
+		problems = append(problems, "WhatsApp Embedded Signup needs both WA_APP_ID and WA_EMBEDDED_SIGNUP_CONFIG_ID")
+	}
 	// Only enforce WhatsApp settings when the integration is actually configured.
-	if c.WAPhoneNumberID != "" || c.WAAccessToken != "" {
+	if c.WAPhoneNumberID != "" || c.WAAccessToken != "" || c.WAEmbeddedSignup() {
 		if c.WAAppSecret == "" {
 			problems = append(problems, "WA_APP_SECRET is required when WhatsApp is configured (inbound webhooks are unauthenticated without it)")
 		}

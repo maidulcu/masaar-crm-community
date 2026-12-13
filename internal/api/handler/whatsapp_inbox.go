@@ -22,17 +22,14 @@ const AutoReplyEvery = 12 * time.Hour
 type inboxDeps struct {
 	broadcasts *repo.BroadcastRepo
 	privacy    *repo.PrivacyRepo
-	sender     interface {
-		IsConfigured() bool
-		SendMessage(ctx context.Context, to, body string) (string, error)
-	}
-	locale func(ctx context.Context) (*domain.CompanyLocale, error)
+	senders    *whatsapp.Router
+	locale     func(ctx context.Context) (*domain.CompanyLocale, error)
 }
 
 // UseInbox turns on the inbox behaviour above.
-func (h *WhatsAppHandler) UseInbox(broadcasts *repo.BroadcastRepo, privacy *repo.PrivacyRepo, sender *whatsapp.Sender,
+func (h *WhatsAppHandler) UseInbox(broadcasts *repo.BroadcastRepo, privacy *repo.PrivacyRepo, senders *whatsapp.Router,
 	locale func(ctx context.Context) (*domain.CompanyLocale, error)) *WhatsAppHandler {
-	h.inbox = &inboxDeps{broadcasts: broadcasts, privacy: privacy, sender: sender, locale: locale}
+	h.inbox = &inboxDeps{broadcasts: broadcasts, privacy: privacy, senders: senders, locale: locale}
 	return h
 }
 
@@ -101,14 +98,15 @@ func (h *WhatsAppHandler) maybeAutoReply(ctx context.Context, thread *domain.Wha
 // records it on the thread.
 func (h *WhatsAppHandler) sendInboxText(ctx context.Context, thread *domain.WhatsAppThread, contact *domain.Contact, en, ar string) {
 	in := h.inbox
-	if in.sender == nil || !in.sender.IsConfigured() {
+	sender := in.senders.For(ctx, thread.WAAccountID)
+	if !sender.IsConfigured() {
 		return
 	}
 	body := en
 	if (contact.Language == "ar" && ar != "") || en == "" {
 		body = ar
 	}
-	waid, err := in.sender.SendMessage(ctx, contact.PhoneWA, body)
+	waid, err := sender.SendMessage(ctx, contact.PhoneWA, body)
 	if err != nil {
 		log.Printf("whatsapp: automatic reply to %s: %v", contact.ID, err)
 		return

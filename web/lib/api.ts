@@ -408,6 +408,30 @@ export interface Broadcast {
   counts: Record<string, number>
 }
 
+export interface WAAccount {
+  id: string
+  provider: 'cloud_api' | 'bsp' | 'waha'
+  status: 'pending' | 'linking' | 'connected' | 'degraded' | 'logged_out' | 'banned'
+  phone_e164?: string
+  display_name?: string
+  phone_number_id?: string
+  waba_id?: string
+  own_token: boolean
+  coexistence: boolean
+  linked_at?: string
+  last_error?: string
+}
+export interface WhatsAppSettings {
+  embedded_signup: { enabled: boolean; app_id?: string; config_id?: string; api_version?: string }
+  accounts: WAAccount[]
+}
+export interface ConnectWhatsAppRequest {
+  code: string
+  waba_id: string
+  phone_number_id?: string
+  business_id?: string
+  coexistence?: boolean
+}
 export interface HoursSpan { open: string; close: string }
 export interface HoursSpecial extends HoursSpan { label: string; from: string; to: string }
 export interface InboxSettings {
@@ -1492,6 +1516,10 @@ export const api = {
     assignThread: (threadId: string, userId: string | null) =>
       request<void>(`/api/v1/threads/${threadId}/assign`, { method: 'PATCH', body: JSON.stringify({ user_id: userId }) }),
     inboxSettings: () => request<InboxSettings>('/api/v1/settings/inbox'),
+    whatsappSettings: () => request<WhatsAppSettings>('/api/v1/settings/whatsapp'),
+    connectWhatsApp: (data: ConnectWhatsAppRequest) =>
+      request<WAAccount>('/api/v1/settings/whatsapp/embedded-signup', { method: 'POST', body: JSON.stringify(data) }),
+    disconnectWhatsApp: (id: string) => request<WAAccount>(`/api/v1/settings/whatsapp/accounts/${id}/disconnect`, { method: 'POST' }),
     updateInboxSettings: (data: InboxSettings) => request<InboxSettings>('/api/v1/settings/inbox', { method: 'PUT', body: JSON.stringify(data) }),
   },
 

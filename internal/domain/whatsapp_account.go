@@ -60,6 +60,13 @@ type WAAccount struct {
 	MessagingAccountID string `json:"messaging_account_id,omitempty"` // required for multi-account sends from H1 2027
 	WAACID             string `json:"waac_id,omitempty"`              // replaces phone_number_id in paths by H1 2028
 	PhoneNumberID      string `json:"phone_number_id,omitempty"`      // legacy; not the account key
+	BusinessID         string `json:"business_id,omitempty"`          // the company's Meta business portfolio
+
+	// OwnToken is true when the company connected the number itself (Embedded Signup) and the
+	// account carries its own business token. The token never leaves the server.
+	OwnToken bool `json:"own_token"`
+	// Coexistence means the number also stays in the WhatsApp Business app on the phone.
+	Coexistence bool `json:"coexistence"`
 
 	// Provider-side identifiers.
 	ExternalID string `json:"external_id,omitempty"`

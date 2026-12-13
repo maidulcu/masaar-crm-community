@@ -107,7 +107,7 @@ func TestPropertyJobs(t *testing.T) {
 		t.Fatalf("schedule: %d cheques, %v", len(book), err)
 	}
 
-	jobs := []Job{LeaseAlerts(ops, compliance, n), ChequeDeposits(cheques, compliance, n), RentReminders(ops, repo.NewPrivacyRepo(pool), mail, wa)}
+	jobs := []Job{LeaseAlerts(ops, compliance, n), ChequeDeposits(cheques, compliance, n), RentReminders(ops, repo.NewPrivacyRepo(pool), mail, func(context.Context) TemplateSender { return wa })}
 	for round := 0; round < 2; round++ {
 		for _, j := range jobs {
 			if _, err := j.PerCompany(tctx, co); err != nil {

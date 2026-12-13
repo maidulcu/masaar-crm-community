@@ -303,6 +303,9 @@ POST /api/v1/settings/api-keys
                 ['POST', '/api/v1/threads/:id/send-message', 'Send text message', 'agent+'],
                 ['POST', '/api/v1/threads/:id/send-template', 'Send template', 'agent+'],
                 ['POST', '/api/v1/threads/:id/close', 'Close thread', 'agent+'],
+                ['GET', '/api/v1/settings/whatsapp', 'Company numbers and Embedded Signup settings', 'admin'],
+                ['POST', '/api/v1/settings/whatsapp/embedded-signup', 'Connect the company’s own number', 'admin'],
+                ['POST', '/api/v1/settings/whatsapp/accounts/:id/disconnect', 'Disconnect a number', 'admin'],
               ].map(([m, p, d, a]) => <Endpoint key={p} method={m} path={p} desc={d} auth={a} />)}
             </div>
 

@@ -36,6 +36,7 @@ import (
 	"github.com/maidulcu/masaar-crm/internal/mediastore"
 	"github.com/maidulcu/masaar-crm/internal/partner"
 	"github.com/maidulcu/masaar-crm/internal/repo"
+	"github.com/maidulcu/masaar-crm/internal/secretbox"
 	"github.com/maidulcu/masaar-crm/internal/sms"
 	"github.com/maidulcu/masaar-crm/internal/totp"
 	"github.com/maidulcu/masaar-crm/internal/webhook"
@@ -180,7 +181,7 @@ func main() {
 	// Files customers send over WhatsApp are kept on disk. If the directory cannot be created the
 	// rest of the WhatsApp integration keeps working; attachments just cannot be shown.
 	var mediaStore *mediastore.Store
-	if waSender.IsConfigured() {
+	if waSender.IsConfigured() || cfg.WAEmbeddedSignup() {
 		if st, err := mediastore.New(cfg.WAMediaDir); err != nil {
 			log.Printf("WARNING: WhatsApp media storage disabled: %v", err)
 		} else {
@@ -188,7 +189,23 @@ func main() {
 			defer st.Close()
 		}
 	}
-	waMedia := handler.NewWAMediaService(waSender, mediaStore, waRepo, cfg.WAMediaMaxMB)
+	// Companies may connect their own numbers (Embedded Signup); their tokens are sealed at rest.
+	waAccountRepo := repo.NewWAAccountRepo(pool)
+	waTokenKey := firstNonEmpty(cfg.WATokenKey, cfg.TwoFactorKey, cfg.JWTSecret)
+	waTokenBox, err := secretbox.New("whatsapp-token", waTokenKey)
+	if err != nil {
+		log.Fatalf("WhatsApp token key: %v", err)
+	}
+	waSenders := &whatsapp.Router{Deployment: waSender, Shared: !cfg.WAEmbeddedSignup(), Accounts: waAccountRepo, Tokens: waTokenBox}
+	if cid, err := uuid.Parse(cfg.AppCompanyID); err == nil {
+		waSenders.DeploymentCompany = cid
+	}
+	var waOnboarder *whatsapp.Onboarder
+	if cfg.WAEmbeddedSignup() {
+		waOnboarder = &whatsapp.Onboarder{BaseURL: whatsAppBaseURL(cfg.WABaseURL, cfg.WAAPIVersion), AppID: cfg.WAAppID, AppSecret: cfg.WAAppSecret}
+	}
+	waJobSenders := jobs.WhatsAppSenders(func(ctx context.Context) jobs.TemplateSender { return waSenders.For(ctx, "") })
+	waMedia := handler.NewWAMediaService(waSenders, mediaStore, waRepo, cfg.WAMediaMaxMB)
 
 	// Uploaded bank statements are confidential; without the directory uploads answer 503
 	// rather than recording a statement whose file was never kept.
@@ -248,8 +265,11 @@ func main() {
 		Contact: handler.NewContactHandler(contactRepo, auditRepo).UsePrivacy(privacyRepo).UseProfiles(contactProfileRepo),
 		Lead:    handler.NewLeadHandler(leadRepo, contactRepo, commHistRepo, scoringSvc, leadTagRepo, hub, auditRepo, dispatcher, pipelineStageRepo),
 		WhatsApp: handler.NewWhatsAppHandler(waRepo, contactRepo, waOutboundRepo, commHistRepo, waMedia, taggingSvc, hub, cfg).
-			UseInbox(broadcastRepo, privacyRepo, waSender, companySettingsRepo.Locale),
-		WhatsAppOutbound:    handler.NewWhatsAppOutboundHandler(waSender, waOutboundRepo, waRepo, commHistRepo, waMedia).UsePrivacy(privacyRepo),
+			UseInbox(broadcastRepo, privacyRepo, waSenders, companySettingsRepo.Locale).UseAccounts(waAccountRepo),
+		WhatsAppAccounts: handler.NewWhatsAppAccountsHandler(waAccountRepo, onboarderOrNil(waOnboarder), waTokenBox, auditRepo, handler.WASignupConfig{
+			Enabled: cfg.WAEmbeddedSignup(), AppID: cfg.WAAppID, ConfigID: cfg.WAEmbeddedSignupConfigID, APIVersion: cfg.WAAPIVersion,
+		}),
+		WhatsAppOutbound:    handler.NewWhatsAppOutboundHandler(waSenders, waOutboundRepo, waRepo, commHistRepo, waMedia).UsePrivacy(privacyRepo),
 		AI:                  handler.NewAIHandler(aiSensitive, aiCloud, contactRepo, leadRepo, waRepo),
 		Message:             handler.NewMessageHandler(aiSensitive, waRepo, contactRepo, leadRepo, commHistRepo, leadTagRepo, scoringSvc, hub),
 		Notification:        handler.NewNotificationHandler(notificationRepo),
@@ -362,8 +382,8 @@ func main() {
 			jobs.TaskReminders(taskRepo, notifier),
 			jobs.ChequeDeposits(chequeRepo, complianceRepo, notifier),
 			jobs.LeaseAlerts(leaseOpsRepo, complianceRepo, notifier),
-			jobs.RentReminders(leaseOpsRepo, privacyRepo, emailSvc, waSender),
-			jobs.BroadcastSender(broadcastRepo, waSender),
+			jobs.RentReminders(leaseOpsRepo, privacyRepo, emailSvc, waJobSenders),
+			jobs.BroadcastSender(broadcastRepo, waJobSenders),
 			jobs.EInvoiceStatus(einvoiceRepo, notifier),
 			jobs.PruneRunLog(jobRepo),
 		)
@@ -449,4 +469,27 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// onboarderOrNil keeps a nil *Onboarder from becoming a non-nil interface value.
+func onboarderOrNil(o *whatsapp.Onboarder) interface {
+	ExchangeCode(ctx context.Context, code string) (string, error)
+	Subscribe(ctx context.Context, wabaID, token string) error
+	Unsubscribe(ctx context.Context, wabaID, token string) error
+	Register(ctx context.Context, phoneNumberID, token, pin string) error
+	Numbers(ctx context.Context, wabaID, token string) ([]whatsapp.PhoneNumber, error)
+} {
+	if o == nil {
+		return nil
+	}
+	return o
 }

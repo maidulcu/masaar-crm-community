@@ -29,6 +29,7 @@ type Handlers struct {
 	Lead                *handler.LeadHandler
 	WhatsApp            *handler.WhatsAppHandler
 	WhatsAppOutbound    *handler.WhatsAppOutboundHandler
+	WhatsAppAccounts    *handler.WhatsAppAccountsHandler
 	AI                  *handler.AIHandler
 	Message             *handler.MessageHandler
 	Notification        *handler.NotificationHandler
@@ -925,6 +926,10 @@ func RegisterRoutes(app *fiber.App, h *Handlers, hub *ws.Hub, cfg *config.Config
 	v1.Post("/broadcasts/:id/start", middleware.RequireRole(domain.RoleAdmin), h.Broadcast.Start)
 	v1.Post("/broadcasts/:id/cancel", middleware.RequireRole(domain.RoleAdmin), h.Broadcast.Cancel)
 	v1.Patch("/threads/:id/assign", middleware.RequireRole(domain.RoleAdmin, domain.RoleAgent), h.Broadcast.AssignThread)
+	// WhatsApp numbers: each company connects its own through Meta's Embedded Signup.
+	v1.Get("/settings/whatsapp", middleware.RequireRole(domain.RoleAdmin), h.WhatsAppAccounts.Get)
+	v1.Post("/settings/whatsapp/embedded-signup", middleware.RequireRole(domain.RoleAdmin), h.WhatsAppAccounts.Connect)
+	v1.Post("/settings/whatsapp/accounts/:id/disconnect", middleware.RequireRole(domain.RoleAdmin), h.WhatsAppAccounts.Disconnect)
 	v1.Get("/settings/inbox", middleware.RequireRole(domain.RoleAdmin), h.Broadcast.GetInboxSettings)
 	v1.Put("/settings/inbox", middleware.RequireRole(domain.RoleAdmin), h.Broadcast.UpdateInboxSettings)
 

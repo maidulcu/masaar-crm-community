@@ -15537,6 +15537,158 @@ const docTemplate = `{
                 }
             }
         },
+        "/settings/whatsapp": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "The company's WhatsApp numbers and, when the deployment offers it, what the browser needs to start Meta's Embedded Signup. Tokens are never returned.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WhatsApp"
+                ],
+                "summary": "WhatsApp connection settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.WhatsAppSettings"
+                        }
+                    }
+                }
+            }
+        },
+        "/settings/whatsapp/accounts/{id}/disconnect": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Drops the stored token of a number the company connected and stops its webhooks. Conversation history is kept. Admins only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WhatsApp"
+                ],
+                "summary": "Disconnect a WhatsApp number",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "WhatsApp account ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/domain.WAAccount"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/settings/whatsapp/embedded-signup": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Finishes Meta's Embedded Signup for the caller's company. Send the code from FB.login and the IDs from the WA_EMBEDDED_SIGNUP session event within a few minutes. Admins only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WhatsApp"
+                ],
+                "summary": "Connect a WhatsApp number (Embedded Signup)",
+                "parameters": [
+                    {
+                        "description": "Embedded Signup result",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.ConnectWhatsAppRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/domain.WAAccount"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/stats": {
             "get": {
                 "security": [
@@ -20399,6 +20551,141 @@ const docTemplate = `{
                 "VerificationRejected"
             ]
         },
+        "domain.WAAccount": {
+            "type": "object",
+            "properties": {
+                "billing_mode": {
+                    "$ref": "#/definitions/domain.WABillingMode"
+                },
+                "bsp_client_ref": {
+                    "type": "string"
+                },
+                "bsp_slug": {
+                    "description": "Partner routing (provider='bsp').",
+                    "type": "string"
+                },
+                "business_id": {
+                    "description": "the company's Meta business portfolio",
+                    "type": "string"
+                },
+                "coexistence": {
+                    "description": "Coexistence means the number also stays in the WhatsApp Business app on the phone.",
+                    "type": "boolean"
+                },
+                "company_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "external_id": {
+                    "description": "Provider-side identifiers.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_error": {
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "linked_at": {
+                    "type": "string"
+                },
+                "linked_by": {
+                    "type": "string"
+                },
+                "messaging_account_id": {
+                    "description": "required for multi-account sends from H1 2027",
+                    "type": "string"
+                },
+                "own_token": {
+                    "description": "OwnToken is true when the company connected the number itself (Embedded Signup) and the\naccount carries its own business token. The token never leaves the server.",
+                    "type": "boolean"
+                },
+                "phone_e164": {
+                    "type": "string"
+                },
+                "phone_number_id": {
+                    "description": "legacy; not the account key",
+                    "type": "string"
+                },
+                "provider": {
+                    "$ref": "#/definitions/domain.WAProvider"
+                },
+                "risk_flags": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "session_ref": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/domain.WAAccountStatus"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "waac_id": {
+                    "description": "replaces phone_number_id in paths by H1 2028",
+                    "type": "string"
+                },
+                "waba_id": {
+                    "description": "Meta identifiers. The account model is mid-migration, so all of them are kept.",
+                    "type": "string"
+                }
+            }
+        },
+        "domain.WAAccountStatus": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "linking",
+                "connected",
+                "degraded",
+                "logged_out",
+                "banned"
+            ],
+            "x-enum-varnames": [
+                "WAAccountPending",
+                "WAAccountLinking",
+                "WAAccountConnected",
+                "WAAccountDegraded",
+                "WAAccountLoggedOut",
+                "WAAccountBanned"
+            ]
+        },
+        "domain.WABillingMode": {
+            "type": "string",
+            "enum": [
+                "client_card",
+                "masaar_credit_line"
+            ],
+            "x-enum-varnames": [
+                "WABillingClientCard",
+                "WABillingMasaarCreditLine"
+            ]
+        },
+        "domain.WAProvider": {
+            "type": "string",
+            "enum": [
+                "cloud_api",
+                "bsp",
+                "waha"
+            ],
+            "x-enum-varnames": [
+                "WAProviderCloudAPI",
+                "WAProviderBSP",
+                "WAProviderWAHA"
+            ]
+        },
         "domain.WhatsAppMessage": {
             "type": "object",
             "properties": {
@@ -20686,6 +20973,30 @@ const docTemplate = `{
                 }
             }
         },
+        "handler.ConnectWhatsAppRequest": {
+            "type": "object",
+            "properties": {
+                "business_id": {
+                    "type": "string"
+                },
+                "code": {
+                    "description": "from FB.login, valid for a few minutes",
+                    "type": "string"
+                },
+                "coexistence": {
+                    "description": "the number stays in the WhatsApp Business app",
+                    "type": "boolean"
+                },
+                "phone_number_id": {
+                    "description": "empty for coexistence when the account has one number",
+                    "type": "string"
+                },
+                "waba_id": {
+                    "description": "Messaging account ID from the session event",
+                    "type": "string"
+                }
+            }
+        },
         "handler.CreateMessageTemplateRequest": {
             "type": "object",
             "properties": {
@@ -20941,6 +21252,23 @@ const docTemplate = `{
                 }
             }
         },
+        "handler.WASignupConfig": {
+            "type": "object",
+            "properties": {
+                "api_version": {
+                    "type": "string"
+                },
+                "app_id": {
+                    "type": "string"
+                },
+                "config_id": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
         "handler.WebhookSubCreateRequest": {
             "type": "object",
             "properties": {
@@ -20989,6 +21317,20 @@ const docTemplate = `{
                 },
                 "url": {
                     "type": "string"
+                }
+            }
+        },
+        "handler.WhatsAppSettings": {
+            "type": "object",
+            "properties": {
+                "accounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.WAAccount"
+                    }
+                },
+                "embedded_signup": {
+                    "$ref": "#/definitions/handler.WASignupConfig"
                 }
             }
         },

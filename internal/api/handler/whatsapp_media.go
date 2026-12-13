@@ -28,7 +28,7 @@ var ErrNoMedia = errors.New("message has no media")
 // files are fetched in the background as soon as the message arrives (Prefetch) and, if that
 // failed or the file is missing, on demand when someone opens the message (Ensure).
 type WAMediaService struct {
-	sender   *whatsapp.Sender
+	senders  *whatsapp.Router
 	store    *mediastore.Store
 	msgs     *repo.WhatsAppRepo
 	maxBytes int64
@@ -38,11 +38,11 @@ type WAMediaService struct {
 }
 
 // NewWAMediaService returns a service; store may be nil, which disables media (Enabled is false).
-func NewWAMediaService(sender *whatsapp.Sender, store *mediastore.Store, msgs *repo.WhatsAppRepo, maxMB int) *WAMediaService {
+func NewWAMediaService(senders *whatsapp.Router, store *mediastore.Store, msgs *repo.WhatsAppRepo, maxMB int) *WAMediaService {
 	if maxMB < 1 {
 		maxMB = 25
 	}
-	return &WAMediaService{sender: sender, store: store, msgs: msgs, maxBytes: int64(maxMB) << 20, sem: make(chan struct{}, 4)}
+	return &WAMediaService{senders: senders, store: store, msgs: msgs, maxBytes: int64(maxMB) << 20, sem: make(chan struct{}, 4)}
 }
 
 // Enabled reports whether media can be stored and fetched.
@@ -56,7 +56,7 @@ func (m *WAMediaService) Store() *mediastore.Store { return m.store }
 // Prefetch downloads a message's file in the background. It is best effort: on failure the file
 // is fetched on demand later.
 func (m *WAMediaService) Prefetch(companyID, threadID, messageID uuid.UUID) {
-	if !m.Enabled() || !m.sender.IsConfigured() {
+	if !m.Enabled() || !m.senders.Enabled() {
 		return
 	}
 	go func() {
@@ -93,7 +93,7 @@ func (m *WAMediaService) Ensure(ctx context.Context, threadID, messageID uuid.UU
 	if ref.WAMediaID == "" {
 		return nil, ErrNoMedia
 	}
-	if !m.sender.IsConfigured() {
+	if !m.senders.Enabled() {
 		return nil, ErrNoMedia
 	}
 
@@ -131,7 +131,16 @@ func (m *WAMediaService) Ensure(ctx context.Context, threadID, messageID uuid.UU
 }
 
 func (m *WAMediaService) download(ctx context.Context, threadID uuid.UUID, ref *repo.MessageMedia) error {
-	stream, err := m.sender.FetchMedia(ctx, ref.WAMediaID, m.maxBytes)
+	// Media is downloaded with the token of the number the conversation is on.
+	thread, err := m.msgs.GetThread(ctx, threadID)
+	if err != nil {
+		return err
+	}
+	sender := m.senders.For(ctx, thread.WAAccountID)
+	if !sender.IsConfigured() {
+		return ErrNoMedia
+	}
+	stream, err := sender.FetchMedia(ctx, ref.WAMediaID, m.maxBytes)
 	if err != nil {
 		return err
 	}

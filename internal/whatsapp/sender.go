@@ -181,3 +181,21 @@ func (s *Sender) postJSON(ctx context.Context, payload map[string]interface{}) (
 	}
 	return result, nil
 }
+
+// ForNumber returns a sender for another phone number and token that shares this sender's base
+// URL, media settings and HTTP clients.
+func (s *Sender) ForNumber(phoneNumberID, accessToken string) *Sender {
+	cfg := SenderConfig{}
+	if s != nil && s.config != nil {
+		cfg = *s.config
+	}
+	cfg.PhoneNumberID, cfg.AccessToken = phoneNumberID, accessToken
+	out := &Sender{config: &cfg}
+	if s != nil && s.httpClient != nil {
+		out.httpClient, out.mediaClient = s.httpClient, s.mediaClient
+	} else {
+		out.httpClient = &http.Client{Timeout: 30 * time.Second}
+		out.mediaClient = newMediaClient(&cfg)
+	}
+	return out
+}

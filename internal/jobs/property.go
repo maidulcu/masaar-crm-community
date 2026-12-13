@@ -41,11 +41,24 @@ type (
 		EmailOptedOut(ctx context.Context, email string) (bool, error)
 		PhoneOptedOut(ctx context.Context, phone, channel string) (bool, error)
 	}
-	templateSender interface {
+	// TemplateSender sends WhatsApp templates from one company's number.
+	TemplateSender interface {
 		IsConfigured() bool
 		SendTemplate(ctx context.Context, to, templateName, languageCode string, params []string) (string, error)
 	}
 )
+
+// WhatsAppSenders returns the WhatsApp sender of the company in ctx (each company may have
+// connected its own number). A nil WhatsAppSenders sends nothing.
+type WhatsAppSenders func(ctx context.Context) TemplateSender
+
+// For returns the company's sender, or nil.
+func (f WhatsAppSenders) For(ctx context.Context) TemplateSender {
+	if f == nil {
+		return nil
+	}
+	return f(ctx)
+}
 
 // clock is the time source of the property jobs; tests replace it.
 var clock = time.Now
@@ -310,11 +323,12 @@ func LeaseAlerts(store leaseAlertStore, alerts alertClaimer, n *Notifier) Job {
 // reminders on. Payments covered by a cheque in hand are skipped, and so are tenants who
 // opted out of the channel (recorded as "skipped"). WhatsApp uses the approved template
 // named in the settings, with the parameters: tenant name, amount, due date, property.
-func RentReminders(store reminderStore, consent optOuts, mail mailer, wa templateSender) Job {
+func RentReminders(store reminderStore, consent optOuts, mail mailer, senders WhatsAppSenders) Job {
 	return Job{
 		Name:     "rent_reminders",
 		Interval: time.Hour,
 		PerCompany: func(ctx context.Context, co domain.CompanyLocale) (int, error) {
+			wa := senders.For(ctx)
 			today, hour := localDay(co, clock())
 			if hour < 9 || hour >= 20 {
 				return 0, nil
@@ -407,7 +421,7 @@ func reminderText(p repo.DuePayment) (subject, en, ar string) {
 	return subject, en, ar
 }
 
-func deliverReminder(ctx context.Context, ch string, p repo.DuePayment, s *repo.PropertySettings, mail mailer, wa templateSender) error {
+func deliverReminder(ctx context.Context, ch string, p repo.DuePayment, s *repo.PropertySettings, mail mailer, wa TemplateSender) error {
 	subject, en, ar := reminderText(p)
 	if ch == "email" {
 		return mail.Send(&domain.EmailHistory{
