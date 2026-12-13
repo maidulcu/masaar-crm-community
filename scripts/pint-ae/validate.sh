@@ -9,11 +9,11 @@
 # checked against pinned SHA-256 sums. Exits non-zero if any file has a fatal error.
 set -euo pipefail
 
-PINT_VERSION=2026.5
+PINT_VERSION=2026.11
 CACHE="${PINT_CACHE:-$HOME/.cache/masaar-pint-ae}"
 MAVEN=https://repo1.maven.org/maven2
 declare -A JARS=(
-  [pint]="$MAVEN/com/helger/phive/rules/phive-rules-peppol-pint/4.6.3/phive-rules-peppol-pint-4.6.3.jar b9b7c6b03ff9c37e6846268e78675a26e477663c5f6e23f050c91a9bf18988a3"
+  [pint]="$MAVEN/com/helger/phive/rules/phive-rules-peppol-pint/5.1.3/phive-rules-peppol-pint-5.1.3.jar e0dc10b180c8b4a14a1a04429631ecbef8c9b4ec132818e04764497a3d5ac69c"
   [ubl21]="$MAVEN/com/helger/ubl/ph-ubl21/10.2.1/ph-ubl21-10.2.1.jar 0bb13039b0f0983df9cf8c6f98b1f0f0c992bbd9ae2196766573e61607402405"
   [saxon]="$MAVEN/net/sf/saxon/Saxon-HE/10.9/Saxon-HE-10.9.jar 491d8edf4ec811d15c2b2417b007218b9b938f15e4dfbad004025beb4e70e960"
   [cct]="$MAVEN/com/helger/xsd/ph-xsds-ccts-cct-schemamodule/4.1.1/ph-xsds-ccts-cct-schemamodule-4.1.1.jar 85119e35f3239932aeef4f6a963cb35ba7ec03e486f5f33acb9203b39b0e8728"

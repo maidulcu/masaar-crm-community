@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
+### UAE e-invoicing follows the MoF guidelines v2.1
+
+No migration. See [docs/einvoicing.md](docs/einvoicing.md).
+
+- **Commercial invoices for exempt-only documents.** An invoice is now a `480` commercial invoice when no line is standard- or zero-rated (for example residential rent to a company), not only when every line is out of scope. Credit notes against such documents are `81` commercial credit notes instead of `381`.
+- **Sellers not registered for VAT** can issue e-invoices: without a TRN the document is commercial and the TIN is stated as the seller tax registration identifier. Standard- or zero-rated lines still need a TRN.
+- **Individual buyers are out of scope.** A buyer marked as an individual (`"individual": true`) gets no e-invoice: export and submit answer `422` with `"out_of_scope": true`.
+- **Buyers not on e-invoicing yet** (`"no_participant_id": true`) are addressed to `0235:9900000098` and identified by their TIN or TRN; the panel reminds you to send the regular tax invoice too.
+- The buyer's TIN is also sent as the buyer identifier.
+- `GET /invoices/{id}/einvoice` returns `type_code`, the issue `deadline` (14 business days after the invoice date) and `overdue`; the E-invoice panel shows both.
+- The XML is validated against the PINT AE rules release **2026.11** (was 2026.5).
+
 ### Signing links expire and can be withdrawn; API keys can expire
 
 Migration `0085` adds the columns below. Its down migration removes only the expiry metadata: withdrawn links keep the status `cancelled`.

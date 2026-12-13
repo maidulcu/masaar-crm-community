@@ -7441,6 +7441,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "type_code: 380/381 (tax invoice / credit note) or 480/81 (commercial: only exempt or out-of-scope lines, or a seller not registered for VAT). deadline: last day to issue the e-invoice, 14 business days after the invoice date (public holidays not counted); overdue when it has passed and nothing was accepted or is in progress.",
                 "produces": [
                     "application/json"
                 ],
@@ -7469,10 +7470,19 @@ const docTemplate = `{
                                         "type": "string"
                                     }
                                 },
+                                "deadline": {
+                                    "type": "string"
+                                },
                                 "einvoice": {
                                     "$ref": "#/definitions/repo.EInvoice"
                                 },
+                                "overdue": {
+                                    "type": "boolean"
+                                },
                                 "provider": {
+                                    "type": "string"
+                                },
+                                "type_code": {
                                     "type": "string"
                                 }
                             }
@@ -20556,6 +20566,10 @@ const docTemplate = `{
                     "description": "AUH, DXB, SHJ, UAQ, FUJ, AJM, RAK",
                     "type": "string"
                 },
+                "individual": {
+                    "description": "Buyer only. Individual: the buyer is a natural person not acting in business, so the\nsupply is outside the e-invoicing system (B2C) and only a regular tax invoice is due.",
+                    "type": "boolean"
+                },
                 "legal_authority": {
                     "description": "licensing authority (TL) or passport country (PAS)",
                     "type": "string"
@@ -20570,6 +20584,10 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "no_participant_id": {
+                    "description": "Buyer only. NoParticipantID: the buyer is not on the e-invoicing system yet; the\ne-invoice goes to NoParticipantEndpoint and a regular tax invoice is issued as well.",
+                    "type": "boolean"
                 },
                 "street": {
                     "type": "string"
