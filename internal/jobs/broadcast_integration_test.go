@@ -98,7 +98,7 @@ func TestBroadcastNeverMessagesOptedOut(t *testing.T) {
 		SELECT $1, id, 'whatsapp', 'withdrawn', 'inbound_message', NOW() + INTERVAL '2 seconds' FROM contacts WHERE company_id = $1 AND phone_wa = $2`, cid, granted[7])
 
 	wa := &recordingWA{sent: map[string][]string{}}
-	job := BroadcastSender(br, wa)
+	job := BroadcastSender(br, func(context.Context) TemplateSender { return wa })
 	for i := 0; i < 2; i++ {
 		if _, err := job.PerCompany(tctx, domain.CompanyLocale{CompanyID: cid}); err != nil {
 			t.Fatal(err)

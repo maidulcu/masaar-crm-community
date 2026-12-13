@@ -19,7 +19,7 @@ const maxWhatsAppText = 4096
 
 type WhatsAppOutboundHandler struct {
 	privacy      consentStore // nil: no consent checks
-	sender       *whatsapp.Sender
+	senders      *whatsapp.Router
 	outboundRepo *repo.WhatsAppOutboundRepo
 	threadRepo   *repo.WhatsAppRepo
 	comms        *repo.CommunicationHistoryRepo
@@ -32,9 +32,9 @@ func (h *WhatsAppOutboundHandler) UsePrivacy(p consentStore) *WhatsAppOutboundHa
 	return h
 }
 
-func NewWhatsAppOutboundHandler(sender *whatsapp.Sender, outboundRepo *repo.WhatsAppOutboundRepo, threadRepo *repo.WhatsAppRepo, comms *repo.CommunicationHistoryRepo, media *WAMediaService) *WhatsAppOutboundHandler {
+func NewWhatsAppOutboundHandler(senders *whatsapp.Router, outboundRepo *repo.WhatsAppOutboundRepo, threadRepo *repo.WhatsAppRepo, comms *repo.CommunicationHistoryRepo, media *WAMediaService) *WhatsAppOutboundHandler {
 	return &WhatsAppOutboundHandler{
-		sender:       sender,
+		senders:      senders,
 		outboundRepo: outboundRepo,
 		threadRepo:   threadRepo,
 		comms:        comms,
@@ -116,7 +116,7 @@ func (h *WhatsAppOutboundHandler) discardLocalCopy(media *sentMedia) {
 // @Router /api/v1/threads/{id}/send-message [post]
 // @Security Bearer
 func (h *WhatsAppOutboundHandler) SendMessage(c *fiber.Ctx) error {
-	if h.sender == nil || !h.sender.IsConfigured() {
+	if !h.senders.Enabled() {
 		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
 			"error": "WhatsApp integration not configured",
 		})
@@ -146,6 +146,10 @@ func (h *WhatsAppOutboundHandler) SendMessage(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "thread not found"})
 	}
+	sender := h.senders.For(c.Context(), thread.WAAccountID)
+	if !sender.IsConfigured() {
+		return numberNotConnected(c)
+	}
 	if blocked, err := optedOut(c, h.privacy, thread.ContactID, "whatsapp"); blocked {
 		return err
 	}
@@ -171,7 +175,7 @@ func (h *WhatsAppOutboundHandler) SendMessage(c *fiber.Ctx) error {
 	}
 
 	// Send via WhatsApp API
-	waMessageID, err := h.sender.SendMessage(c.Context(), outbound.ToNumber, outbound.MessageBody)
+	waMessageID, err := sender.SendMessage(c.Context(), outbound.ToNumber, outbound.MessageBody)
 	if err != nil {
 		// Update status to failed
 		h.outboundRepo.UpdateStatus(c.Context(), outbound.ID, domain.OutboundFailed, "", err.Error())
@@ -203,7 +207,7 @@ func (h *WhatsAppOutboundHandler) SendMessage(c *fiber.Ctx) error {
 // @Router /api/v1/threads/{id}/send-template [post]
 // @Security Bearer
 func (h *WhatsAppOutboundHandler) SendTemplate(c *fiber.Ctx) error {
-	if h.sender == nil || !h.sender.IsConfigured() {
+	if !h.senders.Enabled() {
 		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
 			"error": "WhatsApp integration not configured",
 		})
@@ -228,6 +232,10 @@ func (h *WhatsAppOutboundHandler) SendTemplate(c *fiber.Ctx) error {
 	thread, err := h.threadRepo.GetThread(c.Context(), threadID)
 	if err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "thread not found"})
+	}
+	sender := h.senders.For(c.Context(), thread.WAAccountID)
+	if !sender.IsConfigured() {
+		return numberNotConnected(c)
 	}
 	if blocked, err := optedOut(c, h.privacy, thread.ContactID, "whatsapp"); blocked {
 		return err
@@ -259,7 +267,7 @@ func (h *WhatsAppOutboundHandler) SendTemplate(c *fiber.Ctx) error {
 		language = req.LanguageCode
 	}
 
-	waMessageID, err := h.sender.SendTemplate(c.Context(), outbound.ToNumber, req.TemplateName, language, req.Parameters)
+	waMessageID, err := sender.SendTemplate(c.Context(), outbound.ToNumber, req.TemplateName, language, req.Parameters)
 	if err != nil {
 		h.outboundRepo.UpdateStatus(c.Context(), outbound.ID, domain.OutboundFailed, "", err.Error())
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
@@ -328,7 +336,7 @@ func (h *WhatsAppOutboundHandler) GetOutboundMessages(c *fiber.Ctx) error {
 // @Router /api/v1/threads/{id}/send-media [post]
 // @Security Bearer
 func (h *WhatsAppOutboundHandler) SendMedia(c *fiber.Ctx) error {
-	if h.sender == nil || !h.sender.IsConfigured() {
+	if !h.senders.Enabled() {
 		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
 			"error": "WhatsApp integration not configured",
 		})
@@ -352,6 +360,10 @@ func (h *WhatsAppOutboundHandler) SendMedia(c *fiber.Ctx) error {
 	thread, err := h.threadRepo.GetThread(c.Context(), threadID)
 	if err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "thread not found"})
+	}
+	sender := h.senders.For(c.Context(), thread.WAAccountID)
+	if !sender.IsConfigured() {
+		return numberNotConnected(c)
 	}
 	if blocked, err := optedOut(c, h.privacy, thread.ContactID, "whatsapp"); blocked {
 		return err
@@ -386,7 +398,7 @@ func (h *WhatsAppOutboundHandler) SendMedia(c *fiber.Ctx) error {
 	ref := whatsapp.MediaRef{Link: in.Link}
 	sent := &sentMedia{Mime: in.Mime, Filename: in.Filename}
 	if in.Data != nil {
-		id, err := h.sender.UploadMedia(c.Context(), in.Filename, in.Mime, in.Data)
+		id, err := sender.UploadMedia(c.Context(), in.Filename, in.Mime, in.Data)
 		if err != nil {
 			return fail("failed to upload media", err)
 		}
@@ -402,7 +414,7 @@ func (h *WhatsAppOutboundHandler) SendMedia(c *fiber.Ctx) error {
 		}
 	}
 
-	waMessageID, err := h.sender.SendMedia(c.Context(), outbound.ToNumber, in.Type, ref, in.Caption, in.Filename)
+	waMessageID, err := sender.SendMedia(c.Context(), outbound.ToNumber, in.Type, ref, in.Caption, in.Filename)
 	if err != nil {
 		h.discardLocalCopy(sent)
 		return fail("failed to send media", err)
@@ -454,4 +466,12 @@ type SendMediaRequest struct {
 	MediaType string `json:"media_type"`
 	Caption   string `json:"caption"`
 	Filename  string `json:"filename"`
+}
+
+// numberNotConnected answers a send for a conversation whose WhatsApp number the company has not
+// connected (or has disconnected).
+func numberNotConnected(c *fiber.Ctx) error {
+	return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
+		"error": "this conversation's WhatsApp number is not connected; connect it in Settings > WhatsApp",
+	})
 }

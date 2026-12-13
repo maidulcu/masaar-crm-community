@@ -423,6 +423,9 @@ Authorization: Bearer <jwt_token>
 | `WA_INSECURE_SKIP_SIGNATURE` | — | `false` | Local testing only: `true` accepts unsigned webhooks while `WA_APP_SECRET` is empty. Ignored when `APP_ENV=production` |
 | `WA_PHONE_NUMBER_ID` | WhatsApp outbound | — | Meta phone number ID |
 | `WA_ACCESS_TOKEN` | WhatsApp outbound | — | Meta Business API token |
+| `WA_APP_ID` | Embedded Signup | — | Meta app ID. With `WA_EMBEDDED_SIGNUP_CONFIG_ID`, each company can connect its own number |
+| `WA_EMBEDDED_SIGNUP_CONFIG_ID` | Embedded Signup | — | Facebook Login for Business configuration ID for WhatsApp Embedded Signup |
+| `WA_TOKEN_KEY` | — | `TWO_FACTOR_KEY`, then `JWT_SECRET` | Seals the companies' WhatsApp business tokens. Changing it disconnects every company's number |
 | `AI_PROVIDER` | — | `ollama` | `ollama` or `gemini` |
 | `OLLAMA_BASE_URL` | AI (Ollama) | `http://ollama:11434` | Ollama endpoint |
 | `OLLAMA_MODEL` | — | `llama3` | Ollama model name |
@@ -457,7 +460,26 @@ https://your-domain.com/webhooks/whatsapp
 
 **Security:** Set `WA_APP_SECRET` to your Meta App Secret. The CRM validates every inbound request using HMAC-SHA256 and refuses requests while the secret is unset.
 
-**One number per deployment:** inbound messages and delivery statuses are stored in the `APP_COMPANY_ID` company; the `phone_number_id` in Meta's payload is not used to pick a company. Subscribe the Meta app to one WhatsApp number per deployment: if one app received several companies' numbers, all their conversations would land in that one company.
+**Which company gets a message:** the signed payload's `phone_number_id` picks the company.
+
+- A number a company connected itself (Embedded Signup, below) belongs to that company. A number can be connected to only one company at a time.
+- The deployment number (`WA_PHONE_NUMBER_ID`) belongs to `APP_COMPANY_ID`. Without `WA_PHONE_NUMBER_ID`, every other number does too (older single-company setups).
+- Webhooks for any other number, such as one a company disconnected, are acknowledged and dropped.
+- `account_update` webhooks with `PARTNER_REMOVED`, `PARTNER_APP_UNINSTALLED` or `ACCOUNT_DELETED` disconnect the numbers of that Messaging account.
+
+**Sending:** a reply goes out from the number its conversation is on, with that number's token. Broadcasts and rent reminders use the company's first connected number. A company without a number of its own uses the deployment number only when Embedded Signup is off; with Embedded Signup on, only `APP_COMPANY_ID` uses it. A company that connected a number never falls back to the deployment number. Without a number, sends answer `503`.
+
+### WhatsApp Embedded Signup (each company connects its own number)
+
+The deployment acts as a Meta Tech Provider: each company signs in with Meta, picks or creates its WhatsApp Business number and pays Meta directly. Set `WA_APP_ID`, `WA_EMBEDDED_SIGNUP_CONFIG_ID` and `WA_APP_SECRET`, then use **Settings → WhatsApp number**. Setup steps: [docs/whatsapp-embedded-signup.md](docs/whatsapp-embedded-signup.md).
+
+```
+GET  /api/v1/settings/whatsapp                              # numbers + what the browser needs (admin)
+POST /api/v1/settings/whatsapp/embedded-signup              # finish signup (admin)
+POST /api/v1/settings/whatsapp/accounts/:id/disconnect      # forget the token (admin)
+```
+
+`embedded-signup` takes `{code, waba_id, phone_number_id, business_id, coexistence}` from `FB.login` and the `WA_EMBEDDED_SIGNUP` session event. The server exchanges the code (valid for a few minutes), checks the number is on that Messaging account, subscribes the app to its webhooks, registers the number with a random two-step PIN (not for `coexistence`, where the number stays in the WhatsApp Business app) and stores the token sealed with `WA_TOKEN_KEY`. Tokens are never returned. Errors: `409` the number is connected to another company, `422` the number is not on the account, `502` Meta refused a step, `503` Embedded Signup is off.
 
 **Rate limit:** 300 requests/minute per IP.
 

@@ -230,12 +230,12 @@ func newWAEnv(t *testing.T) *waEnv {
 	t.Cleanup(func() { _ = store.Close() })
 
 	waRepo := repo.NewWhatsAppRepo(pool)
-	media := NewWAMediaService(sender, store, waRepo, 1) // 1 MB cap keeps the oversize test small
+	media := NewWAMediaService(whatsapp.Fixed(sender), store, waRepo, 1) // 1 MB cap keeps the oversize test small
 	cfg := &config.Config{WAAppSecret: waTestSecret, AppCompanyID: id.String(), WAVerifyToken: "verify-me"}
 	comms := repo.NewCommunicationHistoryRepo(pool)
 	wa := NewWhatsAppHandler(waRepo, repo.NewContactRepo(pool), repo.NewWhatsAppOutboundRepo(pool), comms, media, nil, ws.NewHub(), cfg).
-		UseInbox(repo.NewBroadcastRepo(pool), repo.NewPrivacyRepo(pool), sender, repo.NewCompanySettingsRepo(pool).Locale)
-	out := NewWhatsAppOutboundHandler(sender, repo.NewWhatsAppOutboundRepo(pool), waRepo, comms, media)
+		UseInbox(repo.NewBroadcastRepo(pool), repo.NewPrivacyRepo(pool), whatsapp.Fixed(sender), repo.NewCompanySettingsRepo(pool).Locale)
+	out := NewWhatsAppOutboundHandler(whatsapp.Fixed(sender), repo.NewWhatsAppOutboundRepo(pool), waRepo, comms, media)
 
 	app := fiber.New(fiber.Config{BodyLimit: 10 * 1024 * 1024})
 	app.Get("/webhooks/whatsapp", wa.Verify)

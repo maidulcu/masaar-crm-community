@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
+### Each company connects its own WhatsApp number
+
+Migration `0086` adds the token columns to `wa_accounts`. Its down migration keeps them.
+
+- **Embedded Signup.** With `WA_APP_ID` and `WA_EMBEDDED_SIGNUP_CONFIG_ID` set, an admin opens **Settings → WhatsApp number**, signs in with Meta and connects the company's number. The company pays Meta directly. A number already in the WhatsApp Business app can stay there (coexistence). New endpoints: `GET /settings/whatsapp`, `POST /settings/whatsapp/embedded-signup`, `POST /settings/whatsapp/accounts/{id}/disconnect`.
+- **Inbound goes to the number's company.** Webhooks are routed by the number in the signed payload. Before, every message went to `APP_COMPANY_ID`. Webhooks for numbers nobody owns are dropped; when `WA_PHONE_NUMBER_ID` is unset, the old behaviour stays.
+- **Replies go out from the conversation's number**, with that number's token: inbox replies, templates, files, automatic replies, media downloads, broadcasts and rent reminders.
+- **The deployment number is no longer shared when Embedded Signup is on.** Only `APP_COMPANY_ID` sends from it; other companies connect their own. With Embedded Signup off nothing changes.
+- **Disconnecting** drops the token and stops Meta's webhooks; conversations are kept and reconnecting the number reattaches them. Meta's `PARTNER_REMOVED` webhook disconnects too.
+- Tokens are sealed with `WA_TOKEN_KEY` (default: `TWO_FACTOR_KEY`, then `JWT_SECRET`) and never returned by the API.
+- The web app allows Meta's SDK and sign-up popup on the WhatsApp settings page only.
+
 ### Signing links expire and can be withdrawn; API keys can expire
 
 Migration `0085` adds the columns below. Its down migration removes only the expiry metadata: withdrawn links keep the status `cancelled`.

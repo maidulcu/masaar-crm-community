@@ -35,11 +35,12 @@ func renderParams(params []string, name string) []string {
 // BroadcastSender sends queued broadcast messages, up to the company's per-minute rate.
 // Each recipient's consent is checked again just before sending, so a "STOP" that
 // arrives while a broadcast runs is respected.
-func BroadcastSender(store broadcastStore, wa templateSender) Job {
+func BroadcastSender(store broadcastStore, senders WhatsAppSenders) Job {
 	return Job{
 		Name:     "whatsapp_broadcasts",
 		Interval: time.Minute,
 		PerCompany: func(ctx context.Context, _ domain.CompanyLocale) (int, error) {
+			wa := senders.For(ctx)
 			if wa == nil || !wa.IsConfigured() {
 				return 0, nil
 			}

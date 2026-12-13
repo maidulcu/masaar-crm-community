@@ -13,6 +13,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/maidulcu/masaar-crm/internal/ai"
 	"github.com/maidulcu/masaar-crm/internal/config"
 	"github.com/maidulcu/masaar-crm/internal/domain"
@@ -30,7 +31,15 @@ type WhatsAppHandler struct {
 	taggingService *ai.TaggingService
 	hub            *ws.Hub
 	config         *config.Config
-	inbox          *inboxDeps // optional: opt-out by reply, service window, auto-reply
+	inbox          *inboxDeps          // optional: opt-out by reply, service window, auto-reply
+	accounts       *repo.WAAccountRepo // optional: numbers companies connected themselves
+}
+
+// UseAccounts routes inbound webhooks for numbers that companies connected themselves (Embedded
+// Signup) to those companies, instead of to the deployment company.
+func (h *WhatsAppHandler) UseAccounts(accounts *repo.WAAccountRepo) *WhatsAppHandler {
+	h.accounts = accounts
+	return h
 }
 
 func NewWhatsAppHandler(wa *repo.WhatsAppRepo, contacts *repo.ContactRepo, outbound *repo.WhatsAppOutboundRepo, comms *repo.CommunicationHistoryRepo, media *WAMediaService, taggingService *ai.TaggingService, hub *ws.Hub, cfg *config.Config) *WhatsAppHandler {
@@ -190,14 +199,6 @@ func (h *WhatsAppHandler) Receive(c *fiber.Ctx) error {
 			return c.SendStatus(fiber.StatusUnauthorized)
 		}
 	}
-	// Inbound webhooks carry no user session; they belong to this deployment's company.
-	companyID, err := uuid.Parse(h.config.AppCompanyID)
-	if err != nil {
-		log.Printf("whatsapp: invalid APP_COMPANY_ID: %v", err)
-		return c.SendStatus(fiber.StatusInternalServerError)
-	}
-	ctx := tenant.With(c.Context(), companyID)
-
 	var payload waPayload
 	if err := c.BodyParser(&payload); err != nil {
 		log.Printf("whatsapp webhook: body parse error: %v", err)
@@ -210,9 +211,29 @@ func (h *WhatsAppHandler) Receive(c *fiber.Ctx) error {
 	var failed error
 	for _, entry := range payload.Entry {
 		for _, change := range entry.Changes {
+			if change.Field == "account_update" {
+				if err := h.handleAccountUpdate(c.Context(), change.Value); err != nil {
+					log.Printf("whatsapp: account update %s: %v", change.Value.Event, err)
+					failed = err
+				}
+				continue
+			}
 			if change.Field != "messages" {
 				continue
 			}
+			// Inbound webhooks carry no user session. The signed payload names the number; the
+			// company is the one that connected it, never anything else in the payload.
+			companyID, ok, err := h.companyForNumber(c.Context(), change.Value.Metadata.PhoneNumberID)
+			if err != nil {
+				log.Printf("whatsapp: resolve number %s: %v", change.Value.Metadata.PhoneNumberID, err)
+				failed = err
+				continue
+			}
+			if !ok {
+				log.Printf("whatsapp: ignoring webhook for number %s: no company has connected it", change.Value.Metadata.PhoneNumberID)
+				continue
+			}
+			ctx := tenant.With(c.Context(), companyID)
 			for _, st := range change.Value.Statuses {
 				if err := h.handleStatus(ctx, st); err != nil {
 					log.Printf("whatsapp: status %s for %s: %v", st.Status, st.ID, err)
@@ -316,7 +337,7 @@ func (h *WhatsAppHandler) handleInbound(ctx context.Context, companyID uuid.UUID
 		}()
 	}
 
-	h.hub.BroadcastToCompany(h.config.AppCompanyID, ws.Event{
+	h.hub.BroadcastToCompany(companyID.String(), ws.Event{
 		Type: "whatsapp.message",
 		Payload: fiber.Map{
 			"thread_id": thread.ID,
@@ -351,4 +372,48 @@ func (h *WhatsAppHandler) handleStatus(ctx context.Context, st waStatus) error {
 		}
 	}
 	return nil
+}
+
+// companyForNumber returns the company a WhatsApp number belongs to. A number a company connected
+// itself belongs to that company. The deployment-wide number from the environment belongs to
+// APP_COMPANY_ID; when no deployment number is configured (older single-company setups), every
+// other number does too. ok is false for a number nobody owns, such as one a company has
+// disconnected: its messages must not land in another company.
+func (h *WhatsAppHandler) companyForNumber(ctx context.Context, phoneNumberID string) (uuid.UUID, bool, error) {
+	if h.accounts != nil {
+		a, err := h.accounts.ResolveOwnNumber(ctx, phoneNumberID)
+		if err == nil {
+			return a.CompanyID, true, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, false, err
+		}
+	}
+	if h.config.WAPhoneNumberID != "" && phoneNumberID != h.config.WAPhoneNumberID {
+		return uuid.Nil, false, nil
+	}
+	companyID, err := uuid.Parse(h.config.AppCompanyID)
+	if err != nil {
+		log.Printf("whatsapp: invalid APP_COMPANY_ID: %v", err)
+		return uuid.Nil, false, nil
+	}
+	return companyID, true, nil
+}
+
+// handleAccountUpdate reacts to Meta saying a business removed this app from its Messaging
+// account or deleted it: the numbers on it are marked disconnected and their tokens dropped.
+func (h *WhatsAppHandler) handleAccountUpdate(ctx context.Context, val waChangeValue) error {
+	if h.accounts == nil {
+		return nil
+	}
+	switch val.Event {
+	case "PARTNER_REMOVED", "PARTNER_APP_UNINSTALLED", "ACCOUNT_DELETED":
+	default:
+		return nil
+	}
+	affected, err := h.accounts.DisconnectByWABA(ctx, val.WABAInfo.WABAID, "Meta reported "+val.Event)
+	for _, a := range affected {
+		log.Printf("whatsapp: number %s of company %s disconnected (%s)", a.PhoneNumberID, a.CompanyID, val.Event)
+	}
+	return err
 }

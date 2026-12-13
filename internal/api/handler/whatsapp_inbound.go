@@ -71,7 +71,12 @@ type waStatus struct {
 
 type waChangeValue struct {
 	MessagingProduct string `json:"messaging_product"`
-	Metadata         struct {
+	// account_update changes.
+	Event    string `json:"event"`
+	WABAInfo struct {
+		WABAID string `json:"waba_id"`
+	} `json:"waba_info"`
+	Metadata struct {
 		PhoneNumberID string `json:"phone_number_id"`
 	} `json:"metadata"`
 	Contacts []struct {
