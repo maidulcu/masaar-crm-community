@@ -9,17 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
-### Each company connects its own WhatsApp number
+### UAE e-invoicing follows the MoF guidelines v2.1
 
-Migration `0086` adds the token columns to `wa_accounts`. Its down migration keeps them.
+No migration. See [docs/einvoicing.md](docs/einvoicing.md).
 
-- **Embedded Signup.** With `WA_APP_ID` and `WA_EMBEDDED_SIGNUP_CONFIG_ID` set, an admin opens **Settings → WhatsApp number**, signs in with Meta and connects the company's number. The company pays Meta directly. A number already in the WhatsApp Business app can stay there (coexistence). New endpoints: `GET /settings/whatsapp`, `POST /settings/whatsapp/embedded-signup`, `POST /settings/whatsapp/accounts/{id}/disconnect`.
-- **Inbound goes to the number's company.** Webhooks are routed by the number in the signed payload. Before, every message went to `APP_COMPANY_ID`. Webhooks for numbers nobody owns are dropped; when `WA_PHONE_NUMBER_ID` is unset, the old behaviour stays.
-- **Replies go out from the conversation's number**, with that number's token: inbox replies, templates, files, automatic replies, media downloads, broadcasts and rent reminders.
-- **The deployment number is no longer shared when Embedded Signup is on.** Only `APP_COMPANY_ID` sends from it; other companies connect their own. With Embedded Signup off nothing changes.
-- **Disconnecting** drops the token and stops Meta's webhooks; conversations are kept and reconnecting the number reattaches them. Meta's `PARTNER_REMOVED` webhook disconnects too.
-- Tokens are sealed with `WA_TOKEN_KEY` (default: `TWO_FACTOR_KEY`, then `JWT_SECRET`) and never returned by the API.
-- The web app allows Meta's SDK and sign-up popup on the WhatsApp settings page only.
+- **Commercial invoices for exempt-only documents.** An invoice is now a `480` commercial invoice when no line is standard- or zero-rated (for example residential rent to a company), not only when every line is out of scope. Credit notes against such documents are `81` commercial credit notes instead of `381`.
+- **Sellers not registered for VAT** can issue e-invoices: without a TRN the document is commercial and the TIN is stated as the seller tax registration identifier. Standard- or zero-rated lines still need a TRN.
+- **Individual buyers are out of scope.** A buyer marked as an individual (`"individual": true`) gets no e-invoice: export and submit answer `422` with `"out_of_scope": true`.
+- **Buyers not on e-invoicing yet** (`"no_participant_id": true`) are addressed to `0235:9900000098` and identified by their TIN or TRN; the panel reminds you to send the regular tax invoice too.
+- The buyer's TIN is also sent as the buyer identifier.
+- `GET /invoices/{id}/einvoice` returns `type_code`, the issue `deadline` (14 business days after the invoice date) and `overdue`; the E-invoice panel shows both.
+- The XML is validated against the PINT AE rules release **2026.11** (was 2026.5).
 
 ### Signing links expire and can be withdrawn; API keys can expire
 

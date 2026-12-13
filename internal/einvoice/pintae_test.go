@@ -58,8 +58,27 @@ func TestGolden(t *testing.T) {
 	oos := sampleInvoice()
 	oos.Number, oos.UUID = "INV-2026-0044", "3e8f1a27-5c6d-4b9e-a0f1-2b3c4d5e6f70"
 	oos.Lines = []Line{{Description: "Government fees paid on the client's behalf", Quantity: 1, UnitPrice: 4200, Net: 4200, Category: "out_of_scope"}}
+	// Residential rent invoiced to a company: exempt only, so a commercial invoice (480).
+	exempt := sampleInvoice()
+	exempt.Number, exempt.UUID, exempt.ExemptionCode = "INV-2026-0045", "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", "VATEX-AE-EXAMPLE"
+	exempt.Lines = []Line{{Description: "Staff accommodation rent, Al Nahda villa, November", Quantity: 1, UnitPrice: 9500, Net: 9500, Category: "exempt"}}
+	// A landlord not registered for VAT: no seller TRN, commercial invoice.
+	unreg := sampleInvoice()
+	unreg.Number, unreg.UUID, unreg.ExemptionCode = "INV-2026-0046", "7c9d1e2f-3a4b-4c5d-9e6f-8a9b0c1d2e3f", "VATEX-AE-EXAMPLE"
+	unreg.Seller.TRN = ""
+	unreg.Lines = []Line{{Description: "Office rent, unit 304, December (landlord not VAT-registered)", Quantity: 1, UnitPrice: 12000, Net: 12000, Category: "out_of_scope"}}
+	// A credit note against the exempt invoice: commercial credit note (81).
+	ccn := sampleCreditNote()
+	ccn.Number, ccn.UUID, ccn.ExemptionCode = "CN-2026-0008", "1d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a", "VATEX-AE-EXAMPLE"
+	ccn.PrecedingNumber, ccn.CreditReason = "INV-2026-0045", "DL8.61.1.C"
+	ccn.Lines = []Line{{Description: "Rent reduction for November", Quantity: 1, UnitPrice: 1500, Net: 1500, Category: "exempt"}}
+	// A buyer not on the e-invoicing system yet: the predefined endpoint, identified by TIN.
+	nopid := sampleInvoice()
+	nopid.Number, nopid.UUID = "INV-2026-0047", "9e0f1a2b-3c4d-4e5f-a0b1-c2d3e4f5a6b7"
+	nopid.Buyer.TRN, nopid.Buyer.NoParticipantID = "", true
 	for name, d := range map[string]*Document{"invoice.xml": sampleInvoice(), "credit-note.xml": sampleCreditNote(),
-		"invoice-mixed.xml": mixed, "invoice-out-of-scope.xml": oos} {
+		"invoice-mixed.xml": mixed, "invoice-out-of-scope.xml": oos, "invoice-exempt.xml": exempt,
+		"invoice-unregistered-seller.xml": unreg, "credit-note-commercial.xml": ccn, "invoice-no-participant.xml": nopid} {
 		got, err := d.XML()
 		if err != nil {
 			t.Fatal(err)
@@ -88,5 +107,79 @@ func TestCheckListsMissingData(t *testing.T) {
 	me, ok := err.(*MissingError)
 	if !ok || len(me.Fields) != 4 {
 		t.Fatalf("missing = %v", err)
+	}
+}
+
+func TestTypeCode(t *testing.T) {
+	cases := []struct {
+		name string
+		kind string
+		trn  string
+		cats []string
+		want string
+	}{
+		{"taxable", KindInvoice, "100000000100003", []string{"standard"}, "380"},
+		{"zero-rated is taxable", KindInvoice, "100000000100003", []string{"zero_rated"}, "380"},
+		{"mixed with a taxable line", KindInvoice, "100000000100003", []string{"exempt", "standard"}, "380"},
+		{"exempt only", KindInvoice, "100000000100003", []string{"exempt"}, "480"},
+		{"exempt and out of scope", KindInvoice, "100000000100003", []string{"exempt", "out_of_scope"}, "480"},
+		{"seller not VAT-registered", KindInvoice, "", []string{"out_of_scope"}, "480"},
+		{"tax credit note", KindCreditNote, "100000000100003", []string{"standard"}, "381"},
+		{"commercial credit note", KindCreditNote, "100000000100003", []string{"exempt"}, "81"},
+	}
+	for _, c := range cases {
+		d := &Document{Kind: c.kind, Seller: Party{TRN: c.trn}}
+		for _, cat := range c.cats {
+			d.Lines = append(d.Lines, Line{Category: cat})
+		}
+		if got := d.TypeCode(); got != c.want {
+			t.Errorf("%s: type code %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+func TestIndividualBuyerIsOutOfScope(t *testing.T) {
+	d := sampleInvoice()
+	d.Buyer.Individual = true
+	if err := d.Check(); err != ErrOutOfScope {
+		t.Fatalf("Check = %v, want ErrOutOfScope", err)
+	}
+	if _, err := d.XML(); err != ErrOutOfScope {
+		t.Fatalf("XML = %v, want ErrOutOfScope", err)
+	}
+}
+
+func TestUnregisteredSellerCannotChargeVAT(t *testing.T) {
+	d := sampleInvoice() // has a standard-rated line
+	d.Seller.TRN = ""
+	me, ok := d.Check().(*MissingError)
+	if !ok || len(me.Fields) != 1 {
+		t.Fatalf("Check = %v", d.Check())
+	}
+}
+
+func TestBuyerWithoutParticipantID(t *testing.T) {
+	d := sampleInvoice()
+	d.Buyer.NoParticipantID, d.Buyer.TIN, d.Buyer.TRN = true, "", ""
+	if me, ok := d.Check().(*MissingError); !ok || len(me.Fields) != 1 {
+		t.Fatalf("no TIN or TRN: Check = %v", d.Check())
+	}
+	d.Buyer.TRN = "100000000200003"
+	if err := d.Check(); err != nil {
+		t.Fatalf("with a TRN: %v", err)
+	}
+}
+
+func TestIssueDeadline(t *testing.T) {
+	weekend := []time.Weekday{time.Saturday, time.Sunday}
+	// Monday 14 Dec 2026 + 14 business days = Friday 1 Jan 2027.
+	got := IssueDeadline(time.Date(2026, 12, 14, 15, 30, 0, 0, time.UTC), weekend)
+	if want := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("deadline %v, want %v", got, want)
+	}
+	// Saturday 12 Dec: counting starts Monday 14, so Thursday 31 Dec.
+	got = IssueDeadline(time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC), weekend)
+	if want := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("deadline %v, want %v", got, want)
 	}
 }

@@ -21,6 +21,22 @@ const (
 	CustomizationID = "urn:peppol:pint:billing-1@ae-1"
 	ProfileID       = "urn:peppol:bis:billing"
 	EndpointScheme  = "0235" // UAE TIN
+
+	// NoParticipantEndpoint is the buyer's electronic address when the buyer is not on the
+	// e-invoicing system yet and has no participant ID (Guidelines v2.1 §18.3.3). The
+	// supplier must then also issue a regular (e.g. PDF) tax invoice.
+	NoParticipantEndpoint = "9900000098"
+)
+
+// Document type codes (IBT-003): a tax invoice or credit note when the document carries a
+// taxable supply (standard or zero-rated), a commercial invoice or credit note when it holds
+// only exempt or out-of-scope supplies or the seller is not registered for VAT
+// (Guidelines v2.1 §18.3.1; PINT AE rules ibr-122, ibr-134, ibr-151).
+const (
+	TypeTaxInvoice        = "380"
+	TypeCommercialInvoice = "480"
+	TypeTaxCreditNote     = "381"
+	TypeCommercialCredit  = "81"
 )
 
 // Document kinds.
@@ -59,6 +75,12 @@ type Party struct {
 	Emirate        string `json:"emirate"` // AUH, DXB, SHJ, UAQ, FUJ, AJM, RAK
 	Country        string `json:"country"` // ISO 3166-1 alpha-2
 	Email          string `json:"email,omitempty"`
+	// Buyer only. Individual: the buyer is a natural person not acting in business, so the
+	// supply is outside the e-invoicing system (B2C) and only a regular tax invoice is due.
+	Individual bool `json:"individual,omitempty"`
+	// Buyer only. NoParticipantID: the buyer is not on the e-invoicing system yet; the
+	// e-invoice goes to NoParticipantEndpoint and a regular tax invoice is issued as well.
+	NoParticipantID bool `json:"no_participant_id,omitempty"`
 }
 
 // Line is one invoice line.
@@ -102,6 +124,56 @@ func (e *MissingError) Error() string {
 	return "missing for the e-invoice: " + strings.Join(e.Fields, ", ")
 }
 
+// ErrOutOfScope is returned for a document whose buyer is an individual: supplies to natural
+// persons not acting in business are outside the e-invoicing system (Guidelines v2.1 §6).
+var ErrOutOfScope = errors.New("no e-invoice is needed: the buyer is an individual, not a business; issue the regular tax invoice")
+
+// Commercial reports whether the document is a commercial invoice or credit note rather than
+// a tax one: the seller is not registered for VAT, or no line is a taxable supply.
+func (d *Document) Commercial() bool {
+	if d.Seller.TRN == "" {
+		return true
+	}
+	for _, l := range d.Lines {
+		if l.Category == "standard" || l.Category == "zero_rated" {
+			return false
+		}
+	}
+	return true
+}
+
+// TypeCode is the document type code (IBT-003).
+func (d *Document) TypeCode() string {
+	switch {
+	case d.Kind == KindCreditNote && d.Commercial():
+		return TypeCommercialCredit
+	case d.Kind == KindCreditNote:
+		return TypeTaxCreditNote
+	case d.Commercial():
+		return TypeCommercialInvoice
+	}
+	return TypeTaxInvoice
+}
+
+// IssueDeadline is the last day to issue and transmit the e-invoice of a transaction dated
+// on: fourteen business days later (Ministerial Decision 243 of 2025, Art. 6(5), as amended
+// by MD 197 of 2026). weekend lists the non-business days; public holidays are not counted
+// here, so the true deadline can be a little later.
+func IssueDeadline(on time.Time, weekend []time.Weekday) time.Time {
+	off := map[time.Weekday]bool{}
+	for _, w := range weekend {
+		off[w] = true
+	}
+	d := time.Date(on.Year(), on.Month(), on.Day(), 0, 0, 0, 0, on.Location())
+	for n := 0; n < 14; {
+		d = d.AddDate(0, 0, 1)
+		if !off[d.Weekday()] {
+			n++
+		}
+	}
+	return d
+}
+
 func digits(s string, n int) bool {
 	if len(s) != n {
 		return false
@@ -120,10 +192,19 @@ func checkParty(p Party, who string, seller bool) []string {
 	if strings.TrimSpace(p.Name) == "" {
 		add("name")
 	}
-	if !digits(p.TIN, 10) {
+	switch {
+	case !seller && p.NoParticipantID:
+		// Sent to the predefined endpoint; the buyer is identified by its TIN or TRN (ibr-135).
+		if p.TIN != "" && !digits(p.TIN, 10) {
+			add("TIN (10 digits)")
+		}
+		if p.TIN == "" && p.TRN == "" {
+			add("TIN or TRN")
+		}
+	case !digits(p.TIN, 10):
 		add("TIN (10 digits, the e-invoicing participant ID)")
 	}
-	if (seller || p.TRN != "") && !digits(p.TRN, 15) {
+	if p.TRN != "" && !digits(p.TRN, 15) {
 		add("TRN (15 digits)")
 	}
 	if p.LegalID == "" {
@@ -150,8 +231,12 @@ func checkParty(p Party, who string, seller bool) []string {
 	return m
 }
 
-// Check reports the data the document lacks.
+// Check reports the data the document lacks. It returns ErrOutOfScope when the buyer is an
+// individual.
 func (d *Document) Check() error {
+	if d.Buyer.Individual {
+		return ErrOutOfScope
+	}
 	var m []string
 	m = append(m, checkParty(d.Seller, "seller", true)...)
 	m = append(m, checkParty(d.Buyer, "buyer", false)...)
@@ -165,6 +250,14 @@ func (d *Document) Check() error {
 		if l.Category == "exempt" && d.ExemptionCode == "" {
 			m = append(m, "VAT exemption reason code (for the exempt lines)")
 			break
+		}
+	}
+	if d.Seller.TRN == "" {
+		for _, l := range d.Lines {
+			if l.Category == "standard" || l.Category == "zero_rated" {
+				m = append(m, "seller TRN (a seller not registered for VAT cannot invoice standard or zero-rated lines)")
+				break
+			}
 		}
 	}
 	if d.Currency != "" && d.Currency != "AED" {
@@ -256,9 +349,17 @@ func qty(v float64) string {
 }
 
 func (p Party) xml(role string) *node {
+	endpoint := p.TIN
+	if role == "cac:AccountingCustomerParty" && p.NoParticipantID {
+		endpoint = NoParticipantEndpoint
+	}
 	party := el("cac:Party",
-		tx("cbc:EndpointID", p.TIN, "schemeID", EndpointScheme),
+		tx("cbc:EndpointID", endpoint, "schemeID", EndpointScheme),
 	)
+	// Buyer identifier (IBT-046): the UAE buyer's TIN (Guidelines v2.1 §18.2.1).
+	if role == "cac:AccountingCustomerParty" && p.TIN != "" {
+		party.kids = append(party.kids, el("cac:PartyIdentification", tx("cbc:ID", p.TIN, "schemeID", EndpointScheme)))
+	}
 	addr := el("cac:PostalAddress",
 		tx("cbc:StreetName", p.Street),
 		tx("cbc:CityName", p.City),
@@ -272,6 +373,12 @@ func (p Party) xml(role string) *node {
 		party.kids = append(party.kids, el("cac:PartyTaxScheme",
 			tx("cbc:CompanyID", p.TRN),
 			el("cac:TaxScheme", tx("cbc:ID", "VAT"))))
+	} else if role == "cac:AccountingSupplierParty" {
+		// A seller without a TRN states its TIN as the seller tax registration identifier
+		// (IBT-032), under a tax scheme other than VAT (PINT AE 1.0.4; rules ibr-177, ibr-148).
+		party.kids = append(party.kids, el("cac:PartyTaxScheme",
+			tx("cbc:CompanyID", p.TIN),
+			el("cac:TaxScheme", tx("cbc:ID", "TAX"))))
 	}
 	legalID := tx("cbc:CompanyID", p.LegalID, "schemeAgencyID", p.LegalIDType)
 	if p.LegalAuthority != "" {
@@ -297,20 +404,12 @@ func (d *Document) XML() ([]byte, error) {
 		return nil, err
 	}
 	credit := d.Kind == KindCreditNote
-	root, typeCode, lineName, qtyName := "Invoice", "380", "cac:InvoiceLine", "cbc:InvoicedQuantity"
+	typeCode := d.TypeCode()
+	root, lineName, qtyName := "Invoice", "cac:InvoiceLine", "cbc:InvoicedQuantity"
 	ns := "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 	if credit {
-		root, typeCode, lineName, qtyName = "CreditNote", "381", "cac:CreditNoteLine", "cbc:CreditedQuantity"
+		root, lineName, qtyName = "CreditNote", "cac:CreditNoteLine", "cbc:CreditedQuantity"
 		ns = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
-	}
-	allOutOfScope := true
-	for _, l := range d.Lines {
-		if l.Category != "out_of_scope" {
-			allOutOfScope = false
-		}
-	}
-	if allOutOfScope && !credit {
-		typeCode = "480" // out of scope of VAT
 	}
 	cur := d.Currency
 	if cur == "" {

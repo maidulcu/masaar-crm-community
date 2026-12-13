@@ -22,15 +22,51 @@ admin picks a provider in **Settings → E-invoicing**.
 | API | `GET/POST /invoices/:id/einvoice`, `POST /invoices/:id/einvoice/xml`, `GET /invoices/:id/einvoice.xml`, `GET/PUT /settings/einvoicing` |
 | UI | the *E-invoice* panel on an invoice, Settings → E-invoicing |
 
+### Which document type
+
+The type code follows the VAT treatment (MoF *UAE Electronic Invoicing Guidelines* v2.1,
+§18.3.1):
+
+| Type | When |
+|------|------|
+| `380` tax invoice / `381` tax credit note | at least one standard-rated or zero-rated line |
+| `480` commercial invoice / `81` commercial credit note | only exempt and/or out-of-scope lines, or a seller without a TRN (not registered for VAT) |
+
+Examples from real estate: residential rent invoiced to a company (staff housing) is exempt
+but still a business transaction, so it needs a `480` commercial invoice; commercial rent
+or commission at 5 % is a `380` tax invoice. The status endpoint returns the `type_code`.
+
+### Which buyers
+
+- **Individuals are out of scope.** Supplies to natural persons not acting in business need
+  no e-invoice (Guidelines §6). Tick *The buyer is an individual* on the E-invoice panel (or
+  send `"individual": true` in `buyer`); export and submit then answer `422` with
+  `"out_of_scope": true` and the regular tax invoice is enough.
+- **Businesses not on e-invoicing yet.** Until a buyer has a participant ID, tick *The buyer
+  is not on e-invoicing yet* (`"no_participant_id": true`). The e-invoice is addressed to
+  the predefined endpoint `0235:9900000098`, the buyer is identified by its TIN or TRN, and
+  **the regular (PDF) tax invoice must be sent as well** (Guidelines §10.2.2, §18.3.3).
+
+### Issue deadline
+
+An e-invoice must be issued and transmitted within **14 business days** of the transaction
+(Ministerial Decision 243 of 2025, Art. 6(5), as amended by MD 197 of 2026). The status
+endpoint returns `deadline` (14 business days after the invoice date, skipping the UAE
+weekend but not public holidays) and `overdue`; the panel shows it until the e-invoice is
+submitted.
+
 ### Data the e-invoice needs
 
 Beyond the tax invoice, PINT AE needs:
 
-- **Seller**: the 10-digit **TIN** (the e-invoicing participant ID), the TRN, the legal
+- **Seller**: the 10-digit **TIN** (the e-invoicing participant ID), the TRN if registered
+  for VAT (without one, the TIN is stated as the seller tax registration identifier and
+  only commercial invoices are possible), the legal
   registration (trade licence by default, with its issuing authority), street, city and
   emirate (taken from the company's region), and the IBAN for the payment means.
-- **Buyer**: the same set: name, TIN, TRN if VAT-registered, legal registration, address,
-  emirate. Entered on the invoice's E-invoice panel and kept with the submission.
+- **Buyer**: the same set: name, TIN (also sent as the buyer identifier), TRN if
+  VAT-registered, legal registration, address, emirate. Entered on the invoice's E-invoice
+  panel and kept with the submission. A buyer not on e-invoicing yet needs a TIN or a TRN.
 - **Invoice**: a due date (30 days after issue unless given).
 - **Credit note**: the reason code (`DL8.61.1.A`–`E`, the cases of Article 61(1) of the
   VAT Decree-Law, or `VD` for a volume discount) and the invoice it corrects.
@@ -48,12 +84,16 @@ When something is missing, the export and submit endpoints answer `422` with
 - **No real ASP connector ships.** The `mock` provider accepts everything, or rejects a
   document whose notes contain `#mock-reject`, so the workflow can be tried end to end.
 - **Assumptions to verify with an ASP**: the TIN is entered, not derived from the TRN;
-  the exemption reason code is free text; the issuing authority is free text.
+  the exemption reason code is free text; the issuing authority is free text; the tax
+  scheme code of a seller's TIN (no TRN) is `TAX`.
+- **Not covered yet**: self-billing, exports (`0235:9900000099`), the other transaction
+  types (free zone, deemed supply, disclosed agent, e-commerce), and public holidays in
+  the issue deadline.
 
 ## Validating the XML
 
 `scripts/pint-ae/validate.sh file.xml ...` checks documents against the UBL 2.1 schema and
-the official PINT AE Schematron (release 2026.5), as packaged in
+the official PINT AE Schematron (release 2026.11), as packaged in
 `com.helger.phive.rules:phive-rules-peppol-pint` on Maven Central. The script downloads the
 pinned jars (SHA-256 checked) to `~/.cache/masaar-pint-ae` and needs `java` and `xmllint`.
 It fails on any fatal assertion. CI runs it on the golden files.

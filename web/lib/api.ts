@@ -92,6 +92,10 @@ export interface EInvoiceParty {
   emirate?: string
   country?: string
   email?: string
+  /** The buyer is a natural person not acting in business: no e-invoice is needed (B2C). */
+  individual?: boolean
+  /** The buyer is not on the e-invoicing system yet: sent to 0235:9900000098, plus a regular tax invoice. */
+  no_participant_id?: boolean
 }
 export interface EInvoiceRequest {
   buyer: EInvoiceParty
@@ -114,6 +118,11 @@ export interface EInvoiceStatus {
   provider: string
   einvoice: EInvoiceRecord | null
   credit_reasons: string[]
+  /** 380/381 tax invoice or credit note; 480/81 commercial (no taxable line, or seller not VAT-registered). */
+  type_code?: '380' | '381' | '480' | '81'
+  /** Last day to issue the e-invoice (14 business days after the invoice date), YYYY-MM-DD. */
+  deadline?: string
+  overdue?: boolean
 }
 export interface EInvoiceSettings {
   provider: string
