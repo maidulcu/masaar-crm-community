@@ -1,15 +1,18 @@
 'use client'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/auth'
 import { useLang } from '@/context/LangContext'
 import { NotificationBell } from './NotificationBell'
 import { api } from '@/lib/api'
+import { helpFor } from '@/lib/helpLinks'
 
 export function Header({ title, back }: { title: string; back?: string }) {
   const { user, logout } = useAuthStore()
   const { lang, setLang, t } = useLang()
   const router = useRouter()
+  const pathname = usePathname()
+  const helpSlug = pathname.startsWith('/help') ? undefined : helpFor(pathname)
 
   const handleLogout = async () => {
     // Revokes the refresh token server-side and clears the HttpOnly cookie.
@@ -43,6 +46,15 @@ export function Header({ title, back }: { title: string; back?: string }) {
         >
           {lang === 'ar' ? 'EN' : 'عربي'}
         </button>
+
+        <Link
+          href={helpSlug ? `/help/${helpSlug}` : '/help'}
+          aria-label={t('مساعدة حول هذه الصفحة', 'Help for this page')}
+          title={t('مساعدة', 'Help')}
+          className="w-8 h-8 flex items-center justify-center rounded-lg border border-surface-200 text-surface-600 hover:bg-surface-100 hover:text-surface-900 transition-colors text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        >
+          ?
+        </Link>
 
         <NotificationBell />
 

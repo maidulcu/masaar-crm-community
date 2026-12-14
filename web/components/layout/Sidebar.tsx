@@ -396,6 +396,15 @@ const sections: NavSection[] = [
         ),
       },
       {
+        href: '/help',
+        label: { en: 'Help', ar: 'المساعدة' },
+        icon: (
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.88 9.5a2.25 2.25 0 114.24 1.06c-.6.9-1.62 1.34-2.12 2.19V13.5M12 17h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        ),
+      },
+      {
         href: '/notifications',
         label: { en: 'Notifications', ar: 'الإشعارات' },
         icon: (

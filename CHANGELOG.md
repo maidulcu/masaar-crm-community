@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
+### Help centre in the app
+
+No migration, no API change.
+
+- **Help pages.** *Help* in the menu opens `/help`: 15 articles covering setup, leads and the pipeline, contacts and import, deals, invoices and VAT, e-invoicing, WhatsApp (connecting, inbox, broadcasts), rentals, rent and cheques, maintenance, team and roles, and the API. Search matches titles and text in English and Arabic.
+- **Help for this page.** A **?** button in every page header opens the article for that page (`web/lib/helpLinks.ts`).
+- **Articles are Markdown in the repo** (`web/content/help/`), rendered at build time without HTML, so anyone can fix one with a pull request. An Arabic version goes beside the English one as `<slug>.ar.md`; until then the English text is shown with a note.
+- **Fixes found while writing them.** The sign-up wizard's WhatsApp step now points to *Settings → WhatsApp number* instead of manual webhook setup. The webhook settings page offers only the events the server sends (`lead.created`, `lead.stage_changed`, `lead.won`, `lead.lost`); deal, contact and invoice events were listed but never sent.
+
 ### UAE e-invoicing follows the MoF guidelines v2.1
 
 No migration. See [docs/einvoicing.md](docs/einvoicing.md).

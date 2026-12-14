@@ -103,13 +103,13 @@ export default function OnboardingPage() {
           {step === 2 && (
             <div className="space-y-4">
               <h2 className="text-xl font-bold text-gray-900">Connect WhatsApp</h2>
-              <p className="text-sm text-gray-500">Set up your WhatsApp Business integration to start receiving and sending messages.</p>
+              <p className="text-sm text-gray-500">Connect your company&apos;s WhatsApp Business number so customer messages arrive in the inbox. Your company pays Meta directly for messages.</p>
               <ol className="list-decimal list-inside text-sm text-gray-700 space-y-2">
-                <li>Go to the <strong>Meta Business Suite</strong>.</li>
-                <li>Set the webhook URL to: <code className="bg-gray-100 px-2 py-0.5 rounded text-xs">{typeof window !== 'undefined' && window.location.origin}/webhooks/whatsapp</code></li>
-                <li>Configure your verify token in Settings &rarr; Integrations.</li>
+                <li>Open <a href="/settings/whatsapp" className="text-blue-600 underline">Settings &rarr; WhatsApp number</a>.</li>
+                <li>Click <strong>Connect a number</strong> and sign in with Meta.</li>
+                <li>Choose your number and confirm it.</li>
               </ol>
-              <p className="text-xs text-gray-400">You can always do this later in Settings &rarr; Integrations.</p>
+              <p className="text-xs text-gray-400">You can do this later. <a href="/help/connect-whatsapp" className="underline">How it works</a></p>
             </div>
           )}
 

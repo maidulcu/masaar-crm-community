@@ -16,14 +16,12 @@ interface Webhook {
   created_at: string
 }
 
+// The events the server sends today (internal/webhook). Others it accepts are not emitted yet.
 const EVENT_OPTIONS = [
   { value: 'lead.created', label: 'Lead Created' },
   { value: 'lead.stage_changed', label: 'Lead Stage Changed' },
-  { value: 'deal.created', label: 'Deal Created' },
-  { value: 'deal.stage_changed', label: 'Deal Stage Changed' },
-  { value: 'contact.created', label: 'Contact Created' },
-  { value: 'invoice.created', label: 'Invoice Created' },
-  { value: 'invoice.paid', label: 'Invoice Paid' },
+  { value: 'lead.won', label: 'Lead Won' },
+  { value: 'lead.lost', label: 'Lead Lost' },
 ]
 
 export default function WebhooksPage() {
