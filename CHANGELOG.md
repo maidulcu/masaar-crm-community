@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 No migration, no API change.
 
+- **Public.** `/help` no longer needs a sign-in. Visitors get a plain header with *Sign in*; signed-in users keep the sidebar and the app header. Articles can have one level of indented bullets.
 - **Help pages.** *Help* in the menu opens `/help`: 15 articles covering setup, leads and the pipeline, contacts and import, deals, invoices and VAT, e-invoicing, WhatsApp (connecting, inbox, broadcasts), rentals, rent and cheques, maintenance, team and roles, and the API. Search matches titles and text in English and Arabic.
 - **Help for this page.** A **?** button in every page header opens the article for that page (`web/lib/helpLinks.ts`).
 - **Articles are Markdown in the repo** (`web/content/help/`), rendered at build time without HTML, so anyone can fix one with a pull request. An Arabic version goes beside the English one as `<slug>.ar.md`; until then the English text is shown with a note.
