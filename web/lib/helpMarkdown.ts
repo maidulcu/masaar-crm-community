@@ -9,10 +9,13 @@ export type Inline =
   | { t: 'code'; v: string }
   | { t: 'link'; href: string; v: Inline[] }
 
+/** A list item, with at most one level of bullets under it. */
+export type ListItem = { v: Inline[]; sub?: Inline[][] }
+
 export type Block =
   | { t: 'h'; level: 2 | 3; id: string; v: Inline[] }
   | { t: 'p'; v: Inline[] }
-  | { t: 'ul' | 'ol'; items: Inline[][] }
+  | { t: 'ul' | 'ol'; items: ListItem[] }
   | { t: 'note'; v: Block[] }
   | { t: 'code'; v: string }
   | { t: 'table'; head: Inline[][]; rows: Inline[][][] }
@@ -101,15 +104,23 @@ export function parseBlocks(src: string): Block[] {
     const list = /^(\s*)([-*]|\d+\.)\s+/.exec(line)
     if (list) {
       const ordered = /\d/.test(list[2])
-      const items: string[] = []
+      const base = list[1].length
+      const items: { text: string; sub: string[] }[] = []
       for (; i < lines.length; i++) {
         const l = lines[i]
-        const m = /^\s*([-*]|\d+\.)\s+(.*)$/.exec(l)
-        if (m) items.push(m[2])
-        else if (l.trim() && /^\s{2,}/.test(l) && items.length) items[items.length - 1] += ' ' + l.trim()
-        else break
+        const m = /^(\s*)([-*]|\d+\.)\s+(.*)$/.exec(l)
+        const last = items[items.length - 1]
+        if (m && (m[1].length <= base + 1 || !last)) items.push({ text: m[3], sub: [] })
+        else if (m) last.sub.push(m[3])
+        else if (l.trim() && /^\s{2,}/.test(l) && last) {
+          if (last.sub.length) last.sub[last.sub.length - 1] += ' ' + l.trim()
+          else last.text += ' ' + l.trim()
+        } else break
       }
-      blocks.push({ t: ordered ? 'ol' : 'ul', items: items.map(parseInline) })
+      blocks.push({
+        t: ordered ? 'ol' : 'ul',
+        items: items.map((it) => ({ v: parseInline(it.text), ...(it.sub.length ? { sub: it.sub.map(parseInline) } : {}) })),
+      })
       continue
     }
     const para: string[] = []
@@ -125,7 +136,7 @@ export function blocksText(blocks: Block[]): string {
   return blocks.map((b) => {
     switch (b.t) {
       case 'h': case 'p': return inlineText(b.v)
-      case 'ul': case 'ol': return b.items.map(inlineText).join(' ')
+      case 'ul': case 'ol': return b.items.map((it) => [inlineText(it.v), ...(it.sub ?? []).map(inlineText)].join(' ')).join(' ')
       case 'note': return blocksText(b.v)
       case 'code': return b.v
       case 'table': return [...b.head, ...b.rows.flat()].map(inlineText).join(' ')

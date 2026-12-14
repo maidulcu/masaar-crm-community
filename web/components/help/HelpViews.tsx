@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { Header } from '@/components/layout/Header'
+import { HelpHeader } from './HelpHeader'
 import { useLang } from '@/context/LangContext'
 import { Markdown } from './Markdown'
 import type { Block } from '@/lib/helpMarkdown'
@@ -37,7 +37,7 @@ export function HelpIndex({ articles }: { articles: HelpArticleData[] }) {
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <Header title={t('المساعدة', 'Help')} />
+      <HelpHeader title={t('المساعدة', 'Help')} />
       <main className="flex-1 overflow-y-auto p-6 bg-surface-50">
         <div className="max-w-4xl space-y-6">
           <input
@@ -78,7 +78,7 @@ export function HelpArticleView({ article, related }: { article: HelpArticleData
   const file = lang === 'ar' && article.ar ? `${article.slug}.ar.md` : `${article.slug}.md`
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <Header title={v.title} back="/help" />
+      <HelpHeader title={v.title} back="/help" />
       <main className="flex-1 overflow-y-auto p-6 bg-surface-50">
         <div className="max-w-5xl flex flex-col lg:flex-row gap-6">
           <article className="flex-1 min-w-0 bg-white rounded-xl border border-surface-200 p-6">

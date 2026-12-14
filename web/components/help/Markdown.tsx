@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { safeUrl } from '@/lib/safeUrl'
-import type { Block, Inline } from '@/lib/helpMarkdown'
+import type { Block, Inline, ListItem } from '@/lib/helpMarkdown'
 
 function Inlines({ v }: { v: Inline[] }) {
   return (
@@ -35,8 +35,8 @@ export function Markdown({ blocks }: { blocks: Block[] }) {
               ? <h2 key={k} id={b.id} className="text-base font-semibold text-surface-900 pt-3 scroll-mt-20"><Inlines v={b.v} /></h2>
               : <h3 key={k} id={b.id} className="text-sm font-semibold text-surface-900 pt-2 scroll-mt-20"><Inlines v={b.v} /></h3>
           case 'p': return <p key={k}><Inlines v={b.v} /></p>
-          case 'ul': return <ul key={k} className="list-disc ps-5 space-y-1">{b.items.map((it, j) => <li key={j}><Inlines v={it} /></li>)}</ul>
-          case 'ol': return <ol key={k} className="list-decimal ps-5 space-y-1">{b.items.map((it, j) => <li key={j}><Inlines v={it} /></li>)}</ol>
+          case 'ul': return <ul key={k} className="list-disc ps-5 space-y-1">{b.items.map((it, j) => <Item key={j} it={it} />)}</ul>
+          case 'ol': return <ol key={k} className="list-decimal ps-5 space-y-1">{b.items.map((it, j) => <Item key={j} it={it} />)}</ol>
           case 'note': return <div key={k} className="border-s-4 border-primary-300 bg-primary-50/60 rounded-e-lg px-4 py-2"><Markdown blocks={b.v} /></div>
           case 'code': return <pre key={k} dir="ltr" className="bg-surface-900 text-surface-50 text-xs rounded-lg p-3 overflow-x-auto"><code>{b.v}</code></pre>
           case 'table':
@@ -51,5 +51,18 @@ export function Markdown({ blocks }: { blocks: Block[] }) {
         }
       })}
     </div>
+  )
+}
+
+function Item({ it }: { it: ListItem }) {
+  return (
+    <li>
+      <Inlines v={it.v} />
+      {it.sub && (
+        <ul className="list-[circle] ps-5 mt-1 space-y-1">
+          {it.sub.map((v, j) => <li key={j}><Inlines v={v} /></li>)}
+        </ul>
+      )}
+    </li>
   )
 }
