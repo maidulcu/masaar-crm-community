@@ -47,6 +47,10 @@ self.addEventListener('fetch', (event) => {
   // Skip non-http(s) requests
   if (!url.protocol.startsWith('http')) return
 
+  // Public endpoints (signing links, the e-invoicing checker) answer anonymous visitors right
+  // away: never cache them or queue them for a later replay.
+  if (url.pathname.startsWith('/api/public/')) return
+
   // ── Static assets (JS, CSS, fonts, images) → Cache-first ──────────────────
   if (STATIC_EXT.test(url.pathname) || url.pathname.startsWith('/_next/static')) {
     event.respondWith(cacheFirst(request, CACHE.STATIC))

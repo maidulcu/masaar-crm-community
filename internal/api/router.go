@@ -43,6 +43,7 @@ type Handlers struct {
 	KYC                 *handler.KYCHandler
 	Broadcast           *handler.BroadcastHandler
 	EInvoice            *handler.EInvoiceHandler
+	EInvoiceCheck       *handler.EInvoiceCheckHandler
 	Email               *handler.EmailHandler
 	RentalProperty      *handler.RentalPropertyHandler
 	Tenant              *handler.TenantHandler
@@ -87,7 +88,7 @@ type Handlers struct {
 // authLimiters holds the per-route rate limiters. Counters live in Redis when
 // available so the limits hold across replicas; otherwise they are per-process.
 type authLimiters struct {
-	webhook, login, magicLink, smsOTP, authVerify, refresh, registration, api fiber.Handler
+	webhook, login, magicLink, smsOTP, authVerify, refresh, registration, api, einvoiceCheck fiber.Handler
 }
 
 func newLimiters(rdb *redis.Client) authLimiters {
@@ -118,6 +119,8 @@ func newLimiters(rdb *redis.Client) authLimiters {
 		// Signup creates DB rows and sends email.
 		registration: mk("register", 3, "too many registration attempts, please try again later"),
 		api:          mk("api", 100, "rate limit exceeded"),
+		// The public e-invoicing checker builds XML for anonymous visitors.
+		einvoiceCheck: mk("einvoice-check", 20, "too many checks, please wait a minute"),
 	}
 }
 
@@ -166,6 +169,9 @@ func RegisterRoutes(app *fiber.App, h *Handlers, hub *ws.Hub, cfg *config.Config
 	// Property portals — token in the query string (Settings → Portals)
 	app.Post("/webhooks/portals/:portal", lim.webhook, h.Portal.ReceiveLead)
 	app.Get("/api/public/feeds/:portal/listings.xml", lim.api, h.Portal.Feed)
+
+	// Public e-invoicing checker: runs the PINT AE checks on a typed-in invoice; stores nothing.
+	app.Post("/api/public/einvoice/check", lim.einvoiceCheck, h.EInvoiceCheck.Check)
 
 	// Public lead intake — API key auth (scope: lead:create)
 	apiKeyLimiter := makeAPIKeyLimiter(rdb)

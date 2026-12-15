@@ -10,6 +10,8 @@ invoices electronically through an **Accredited Service Provider (ASP)**. The AS
 appointed by **31 March 2027**. Larger businesses start earlier. Masaar creates the e-invoice in
 the official format (PINT AE) from your normal tax invoices.
 
+> Not sure your invoices are ready? Try the free [e-invoicing checker](/e-invoicing): no account needed.
+
 ## Set up once
 
 Go to **Settings → E-invoicing** (`/settings/einvoicing`), an admin page, and fill in your

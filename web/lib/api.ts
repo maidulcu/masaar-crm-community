@@ -452,6 +452,48 @@ export interface JobRun {
   error?: string
 }
 
+export interface EInvoiceCheckParty {
+  name: string
+  tin: string
+  trn: string
+  legal_id: string
+  legal_id_type: string
+  legal_authority: string
+  street: string
+  city: string
+  emirate: string
+  individual?: boolean
+  no_participant_id?: boolean
+}
+
+export interface EInvoiceCheckRequest {
+  kind: 'invoice' | 'credit_note'
+  issue_date: string
+  due_date: string
+  seller: EInvoiceCheckParty
+  buyer: EInvoiceCheckParty
+  lines: { description: string; quantity: number; unit_price: number; vat_category: string }[]
+  iban: string
+  exemption_code: string
+  preceding_number: string
+  credit_reason: string
+  include_xml: boolean
+}
+
+export interface EInvoiceCheckResult {
+  in_scope: boolean
+  ready: boolean
+  document_type: string
+  document_name: string
+  missing: string[]
+  notes: string[]
+  issue_by: string
+  net: number
+  vat: number
+  total: number
+  xml?: string
+}
+
 async function request<T>(path: string, init: RequestInit = {}, _retry = true): Promise<T> {
   const token = getToken()
   const auth = authInit(path)
@@ -1356,6 +1398,15 @@ export const api = {
       fetch(`${BASE}/api/public/sign/${signatureId}`).then((r) => r.json()),
     sign: (signatureId: string) =>
       fetch(`${BASE}/api/public/sign/${signatureId}`, { method: 'POST' }).then((r) => r.json()),
+    // The public e-invoicing checker: runs the PINT AE checks on a typed-in invoice.
+    einvoiceCheck: async (body: EInvoiceCheckRequest): Promise<EInvoiceCheckResult> => {
+      const r = await fetch(`${BASE}/api/public/einvoice/check`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok || d.queued) throw new Error(d.error || 'The check could not run. Please try again.')
+      return d as EInvoiceCheckResult
+    },
   },
 
   // ─── Documents ──────────────────────────────────────────────────────────────

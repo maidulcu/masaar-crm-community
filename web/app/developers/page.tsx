@@ -514,6 +514,16 @@ POST /api/v1/leads
               </div>
 
               <div className="border border-gray-200 rounded-lg p-5">
+                <h3 className="font-semibold text-gray-900 mb-3">UAE e-invoicing check (public)</h3>
+                <p className="text-sm text-gray-600">
+                  <Code>POST /api/public/einvoice/check</Code> runs the PINT AE checks on an invoice you send: the
+                  document type (380, 480, 381 or 81), what is missing, the issue deadline and, with{' '}
+                  <Code>include_xml</Code>, the XML. No key needed; 20 requests a minute per IP; nothing is stored.
+                  The <a href="/e-invoicing" className="text-blue-600 underline">e-invoicing checker</a> page uses it.
+                </p>
+              </div>
+
+              <div className="border border-gray-200 rounded-lg p-5">
                 <h3 className="font-semibold text-gray-900 mb-3">HubSpot / Salesforce Sync</h3>
                 <p className="text-sm text-gray-600">
                   Use a middleware (e.g. n8n, custom Lambda) to listen for HubSpot webhook events
