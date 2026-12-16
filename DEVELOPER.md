@@ -327,6 +327,14 @@ POST /api/v1/invoices/:id/send     # Send invoice (admin)
 PATCH /api/v1/invoices/:id/status  # Update status (admin)
 ```
 
+**Public e-invoicing checker** (no authentication, 20 requests a minute per IP, nothing stored):
+
+```http
+POST /api/public/einvoice/check
+```
+
+Send an invoice (`seller` and `buyer` with `name`, `tin`, `trn`, `legal_id`, `legal_id_type`, `legal_authority`, `street`, `city`, `emirate`; `lines` with `description`, `quantity`, `unit_price`, `vat_category`; optional `kind`, `issue_date`, `due_date`, `iban`, `exemption_code`, `preceding_number`, `credit_reason`, `include_xml`). The answer gives the PINT AE `document_type` (380, 480, 381 or 81), what is `missing`, the `issue_by` deadline, the totals, and with `include_xml` and nothing missing the XML. It runs the same checks as `GET/POST /invoices/:id/einvoice`. The web page at `/e-invoicing` uses it.
+
 ### Property Management
 
 ```http

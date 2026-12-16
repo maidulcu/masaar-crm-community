@@ -38,6 +38,67 @@
                 }
             }
         },
+        "/api/public/einvoice/check": {
+            "post": {
+                "description": "Runs the PINT AE checks Masaar applies to its own e-invoices on the invoice in the body: the document type it would be, the data it lacks and the issue deadline. Nothing is stored. With `include_xml` and nothing missing, the PINT AE XML is returned too. No authentication; limited to 20 requests a minute per IP.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Public"
+                ],
+                "summary": "Check an invoice for UAE e-invoicing (public)",
+                "parameters": [
+                    {
+                        "description": "Invoice to check",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.EInvoiceCheckRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.EInvoiceCheckResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/public/feeds/{portal}/listings.xml": {
             "get": {
                 "description": "Published listings as XML (format \"masaar-listings/1\"). Listings whose advertising permit is missing or expired are left out, unless an admin overrode the check. Portals that need their own XML schema can map this feed; the portals' schemas are not public.",
@@ -21011,6 +21072,123 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "handler.EInvoiceCheckLine": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "number"
+                },
+                "unit_price": {
+                    "type": "number"
+                },
+                "vat_category": {
+                    "description": "standard | zero_rated | exempt | out_of_scope",
+                    "type": "string"
+                }
+            }
+        },
+        "handler.EInvoiceCheckRequest": {
+            "type": "object",
+            "properties": {
+                "buyer": {
+                    "$ref": "#/definitions/einvoice.Party"
+                },
+                "credit_reason": {
+                    "description": "credit notes: reason code",
+                    "type": "string"
+                },
+                "currency": {
+                    "description": "default AED",
+                    "type": "string"
+                },
+                "due_date": {
+                    "description": "YYYY-MM-DD",
+                    "type": "string"
+                },
+                "exemption_code": {
+                    "type": "string"
+                },
+                "iban": {
+                    "type": "string"
+                },
+                "include_xml": {
+                    "type": "boolean"
+                },
+                "issue_date": {
+                    "description": "YYYY-MM-DD, default today",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "invoice (default) | credit_note",
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handler.EInvoiceCheckLine"
+                    }
+                },
+                "preceding_number": {
+                    "description": "credit notes: the invoice credited",
+                    "type": "string"
+                },
+                "seller": {
+                    "$ref": "#/definitions/einvoice.Party"
+                }
+            }
+        },
+        "handler.EInvoiceCheckResult": {
+            "type": "object",
+            "properties": {
+                "document_name": {
+                    "type": "string"
+                },
+                "document_type": {
+                    "description": "380, 480, 381 or 81",
+                    "type": "string"
+                },
+                "in_scope": {
+                    "description": "false: the buyer is an individual, no e-invoice is due",
+                    "type": "boolean"
+                },
+                "issue_by": {
+                    "description": "YYYY-MM-DD: 14 business days after the issue date",
+                    "type": "string"
+                },
+                "missing": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "net": {
+                    "type": "number"
+                },
+                "notes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "ready": {
+                    "description": "nothing missing",
+                    "type": "boolean"
+                },
+                "total": {
+                    "type": "number"
+                },
+                "vat": {
+                    "type": "number"
+                },
+                "xml": {
+                    "description": "the PINT AE document, when ready and asked for",
+                    "type": "string"
                 }
             }
         },

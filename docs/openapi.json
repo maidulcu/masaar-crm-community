@@ -3613,6 +3613,123 @@
         },
         "type": "object"
       },
+      "handler.EInvoiceCheckLine": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unit_price": {
+            "type": "number"
+          },
+          "vat_category": {
+            "description": "standard | zero_rated | exempt | out_of_scope",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handler.EInvoiceCheckRequest": {
+        "properties": {
+          "buyer": {
+            "$ref": "#/components/schemas/einvoice.Party"
+          },
+          "credit_reason": {
+            "description": "credit notes: reason code",
+            "type": "string"
+          },
+          "currency": {
+            "description": "default AED",
+            "type": "string"
+          },
+          "due_date": {
+            "description": "YYYY-MM-DD",
+            "type": "string"
+          },
+          "exemption_code": {
+            "type": "string"
+          },
+          "iban": {
+            "type": "string"
+          },
+          "include_xml": {
+            "type": "boolean"
+          },
+          "issue_date": {
+            "description": "YYYY-MM-DD, default today",
+            "type": "string"
+          },
+          "kind": {
+            "description": "invoice (default) | credit_note",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/handler.EInvoiceCheckLine"
+            },
+            "type": "array"
+          },
+          "preceding_number": {
+            "description": "credit notes: the invoice credited",
+            "type": "string"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/einvoice.Party"
+          }
+        },
+        "type": "object"
+      },
+      "handler.EInvoiceCheckResult": {
+        "properties": {
+          "document_name": {
+            "type": "string"
+          },
+          "document_type": {
+            "description": "380, 480, 381 or 81",
+            "type": "string"
+          },
+          "in_scope": {
+            "description": "false: the buyer is an individual, no e-invoice is due",
+            "type": "boolean"
+          },
+          "issue_by": {
+            "description": "YYYY-MM-DD: 14 business days after the issue date",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "net": {
+            "type": "number"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ready": {
+            "description": "nothing missing",
+            "type": "boolean"
+          },
+          "total": {
+            "type": "number"
+          },
+          "vat": {
+            "type": "number"
+          },
+          "xml": {
+            "description": "the PINT AE document, when ready and asked for",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "handler.GenerateReportRequest": {
         "properties": {
           "agent_name": {
@@ -5028,6 +5145,79 @@
         "summary": "OAuth 2.0 authorization server metadata (RFC 8414)",
         "tags": [
           "OAuth"
+        ]
+      }
+    },
+    "/api/public/einvoice/check": {
+      "post": {
+        "description": "Runs the PINT AE checks Masaar applies to its own e-invoices on the invoice in the body: the document type it would be, the data it lacks and the issue deadline. Nothing is stored. With `include_xml` and nothing missing, the PINT AE XML is returned too. No authentication; limited to 20 requests a minute per IP.",
+        "operationId": "postPublicEinvoiceCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/handler.EInvoiceCheckRequest"
+              }
+            }
+          },
+          "description": "Invoice to check",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handler.EInvoiceCheckResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [],
+        "summary": "Check an invoice for UAE e-invoicing (public)",
+        "tags": [
+          "Public"
         ]
       }
     },
