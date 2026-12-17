@@ -6,6 +6,8 @@ import type { ReactNode } from 'react'
 // NEXT_PUBLIC_PRIVACY_URL at their own documents instead.
 export const OPERATOR = process.env.NEXT_PUBLIC_OPERATOR_NAME || 'the operator of this service'
 export const LEGAL_EMAIL = process.env.NEXT_PUBLIC_LEGAL_EMAIL || ''
+// Where the service's servers and database are, e.g. "the European Union". Shown on /privacy.
+export const DATA_LOCATION = process.env.NEXT_PUBLIC_DATA_LOCATION || ''
 
 export const LEGAL_UPDATED = '17 December 2026'
 
