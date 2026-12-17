@@ -15,6 +15,7 @@ No migration.
 
 - **Public page `/e-invoicing`.** Anyone can check an invoice for UAE e-invoicing without an account: countdowns to the March and July 2027 deadlines, a one-minute readiness test, and an invoice checker that shows the PINT AE document type, what is missing, the issue deadline and, when complete, a sample PINT AE file. In English and Arabic.
 - **`POST /api/public/einvoice/check`.** The checker's endpoint: no authentication, 20 requests a minute per IP, nothing stored. It uses the same rules as the e-invoices Masaar issues.
+- **Checker page redesign.** A two-column hero with a live countdown and timeline, the readiness test with a progress bar and score ring, the invoice form in numbered cards with the result panel beside it (sticky on desktop), live line totals, and a reworked call to action and FAQ. Works in Arabic and on phones.
 - **The service worker leaves `/api/public/` alone.** It used to queue failed public requests for a later replay, which made the checker (and signing links) report a fake success when offline.
 
 ### Help centre in the app
