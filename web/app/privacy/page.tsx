@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Contact, LegalPage, OPERATOR, Section } from '@/components/legal/LegalPage'
+import { Contact, DATA_LOCATION, LegalPage, OPERATOR, Section } from '@/components/legal/LegalPage'
 
 export const metadata: Metadata = {
   title: 'Privacy Policy | Masaar',
@@ -54,7 +54,10 @@ export default function PrivacyPage() {
       <Section title="4. Who else handles data">
         <p>We use a small number of service providers, each bound to protect the data:</p>
         <ul className="list-disc space-y-1 pl-5">
-          <li>hosting and database providers that store the service&apos;s data;</li>
+          <li>
+            hosting and database providers that store the service&apos;s data
+            {DATA_LOCATION ? <> (in {DATA_LOCATION})</> : null};
+          </li>
           <li>an email delivery provider for sign-in and notification emails;</li>
           <li>Cloudflare Turnstile, which checks that sign-up and sign-in forms are used by people;</li>
           <li>
@@ -62,10 +65,20 @@ export default function PrivacyPage() {
             provider. Data you send through them is also handled under their terms.
           </li>
         </ul>
-        <p>
-          Some providers may process data outside the UAE. Where that happens we rely on the safeguards the
-          law allows. We disclose data to authorities only when the law requires it.
-        </p>
+        {DATA_LOCATION ? (
+          <p>
+            The service&apos;s servers and database, including your customer data and its backups, are in data
+            centres in {DATA_LOCATION}, outside the UAE. We transfer it there under the cross-border rules of
+            the UAE data protection law, and the data centres are bound by the data protection laws that apply
+            where they are. Some other providers listed above may also process data outside the UAE. We
+            disclose data to authorities only when the law requires it.
+          </p>
+        ) : (
+          <p>
+            Some providers may process data outside the UAE. Where that happens we rely on the safeguards the
+            law allows. We disclose data to authorities only when the law requires it.
+          </p>
+        )}
       </Section>
 
       <Section title="5. Cookies">
