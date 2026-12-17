@@ -142,6 +142,8 @@ func RegisterRoutes(app *fiber.App, h *Handlers, hub *ws.Hub, cfg *config.Config
 	app.Post("/api/v1/auth/refresh", lim.refresh, h.Auth.Refresh)
 	app.Post("/api/v1/auth/forgot-password", lim.login, h.Auth.ForgotPassword)
 	app.Post("/api/v1/auth/reset-password", lim.authVerify, h.Auth.ResetPassword)
+	app.Post("/api/v1/auth/verify-email", lim.authVerify, h.Auth.VerifyEmail)
+	app.Post("/api/v1/auth/verify-email/resend", lim.magicLink, h.Auth.ResendVerification)
 	app.Post("/api/v1/auth/verify-totp", lim.authVerify, h.Auth.VerifyTOTP)
 	app.Post("/api/v1/auth/totp/enroll", lim.authVerify, h.Auth.EnrollPending)
 	app.Post("/api/v1/auth/totp/enroll/confirm", lim.authVerify, h.Auth.ConfirmEnrollPending)

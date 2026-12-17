@@ -39,6 +39,30 @@ type RegistrationInput struct {
 	// BootstrapCompanyID is the deployment's own company (APP_COMPANY_ID); the first account
 	// adopts it. uuid.Nil creates a fresh company even for the first account.
 	BootstrapCompanyID uuid.UUID
+
+	// RequireVerification leaves the admin's email unverified until they open the link we send.
+	// It does not apply to the bootstrap account, which may not have working email yet.
+	RequireVerification bool
+	// TermsAccepted records the moment the admin accepted the terms of service.
+	TermsAccepted bool
+	// Limits are stored on a new company (not the bootstrap one); zero fields mean no limit.
+	Limits CompanyLimits
+}
+
+// CompanyLimits caps what a company may hold. Zero means no limit.
+type CompanyLimits struct {
+	Users      int
+	Leads      int
+	Listings   int
+	Properties int
+}
+
+// nullIfZero turns a zero limit into SQL NULL (no limit).
+func nullIfZero(n int) *int {
+	if n <= 0 {
+		return nil
+	}
+	return &n
 }
 
 // RegisterTenant creates a company and its admin user in one transaction: if the user cannot be
@@ -89,6 +113,17 @@ func (r *CompanyRepo) RegisterTenant(ctx context.Context, in RegistrationInput) 
 		return nil, nil, mapRegistrationConflict(err)
 	}
 
+	if !bootstrap {
+		l := in.Limits
+		if _, err := tx.Exec(ctx, `
+			UPDATE companies SET max_users = $2, max_leads = $3, max_listings = $4, max_properties = $5
+			WHERE id = $1`, company.ID,
+			nullIfZero(l.Users), nullIfZero(l.Leads), nullIfZero(l.Listings), nullIfZero(l.Properties)); err != nil {
+			return nil, nil, fmt.Errorf("register limits: %w", err)
+		}
+	}
+	unverified := in.RequireVerification && !bootstrap
+
 	user := &domain.User{
 		ID:           uuid.New(),
 		CompanyID:    company.ID,
@@ -99,10 +134,13 @@ func (r *CompanyRepo) RegisterTenant(ctx context.Context, in RegistrationInput) 
 		LangPref:     "en",
 	}
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO users (id, company_id, name, email, password_hash, role, lang_pref)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)
+		INSERT INTO users (id, company_id, name, email, password_hash, role, lang_pref, email_verified_at, terms_accepted_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,
+		        CASE WHEN $8 THEN NULL ELSE NOW() END,
+		        CASE WHEN $9 THEN NOW() END)
 		RETURNING is_active, created_at`,
 		user.ID, user.CompanyID, user.Name, user.Email, user.PasswordHash, user.Role, user.LangPref,
+		unverified, in.TermsAccepted,
 	).Scan(&user.IsActive, &user.CreatedAt); err != nil {
 		return nil, nil, mapRegistrationConflict(fmt.Errorf("create user with company: %w", err))
 	}

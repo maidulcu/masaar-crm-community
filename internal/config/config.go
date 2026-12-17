@@ -111,6 +111,16 @@ type Config struct {
 	TrialDurationDays int
 	TrialPlanID       string
 
+	// RequireEmailVerification makes public sign-ups confirm their email address before the
+	// first sign-in. Needs a working email provider.
+	RequireEmailVerification bool
+	// SignupMax* cap what a company created by public sign-up may hold (0 = no limit). They are
+	// stored on the company, so an operator can raise them for one company later.
+	SignupMaxUsers      int
+	SignupMaxLeads      int
+	SignupMaxListings   int
+	SignupMaxProperties int
+
 	// Cloudflare Turnstile (CAPTCHA for registration)
 	TurnstileSecretKey string
 
@@ -208,6 +218,11 @@ func Load() *Config {
 		TrialDurationDays:        getEnvInt("TRIAL_DURATION_DAYS", 90),
 		TrialPlanID:              getEnv("TRIAL_PLAN_ID", "starter"),
 		TurnstileSecretKey:       getEnv("TURNSTILE_SECRET_KEY", ""),
+		RequireEmailVerification: getEnv("REQUIRE_EMAIL_VERIFICATION", "false") == "true",
+		SignupMaxUsers:           getEnvInt("SIGNUP_MAX_USERS", 0),
+		SignupMaxLeads:           getEnvInt("SIGNUP_MAX_LEADS", 0),
+		SignupMaxListings:        getEnvInt("SIGNUP_MAX_LISTINGS", 0),
+		SignupMaxProperties:      getEnvInt("SIGNUP_MAX_PROPERTIES", 0),
 		ProxyHeader:              getEnv("PROXY_HEADER", "X-Real-IP"),
 		TrustedProxies:           getEnv("TRUSTED_PROXIES", "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"),
 		DocsPassword:             getEnv("DOCS_PASSWORD", ""),

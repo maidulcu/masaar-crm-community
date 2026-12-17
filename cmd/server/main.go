@@ -160,6 +160,9 @@ func main() {
 		AzureKey:         cfg.AzureCommKey,
 		AzureFromAddress: cfg.AzureCommFromAddress,
 	})
+	if cfg.RequireEmailVerification && !emailSvc.IsConfigured() {
+		log.Printf("WARNING: REQUIRE_EMAIL_VERIFICATION is on but no email provider is configured; new sign-ups cannot confirm their address")
+	}
 
 	var smsClient *sms.Client
 	if cfg.SMSCountryEnabled {

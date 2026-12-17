@@ -159,6 +159,19 @@ Content-Type: application/json
             <Pre>{`POST /api/v1/auth/refresh   // pass refresh token as Bearer
 DELETE /api/v1/auth/logout  // invalidates token in Redis`}</Pre>
 
+            <h3 className="font-semibold text-gray-900 mb-2 mt-6">Sign-up and email verification</h3>
+            <p className="text-gray-600 mb-2 text-sm">
+              When the server requires email verification, sign-up returns no tokens: the user opens the emailed
+              link, and the token from it signs them in. Until then, login answers 403 <code>email_not_verified</code>.
+            </p>
+            <Pre>{`POST /api/v1/auth/register
+{ "name": "...", "email": "...", "password": "...", "company_name": "...",
+  "subdomain": "...", "turnstile_token": "...", "accept_terms": true }
+// → 201 { "verification_required": true, "email": "..." }  (or a login response)
+
+POST /api/v1/auth/verify-email          { "token": "<from the link>" }  // → login response
+POST /api/v1/auth/verify-email/resend   { "email": "..." }`}</Pre>
+
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-sm border-collapse">
                 <thead>

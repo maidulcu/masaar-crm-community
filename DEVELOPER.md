@@ -79,6 +79,14 @@ Use the access token in every subsequent request:
 Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
 ```
 
+### Sign-up and email verification
+
+`POST /api/v1/auth/register` takes `{name, email, password, company_name, subdomain, turnstile_token, accept_terms}` and creates a company with its first admin. It is open only with `ALLOW_REGISTRATION=true` (or for the very first account of an empty install).
+
+With `REQUIRE_EMAIL_VERIFICATION=true` the answer is `201 {"verification_required": true, "email": "..."}` and no tokens: Masaar emails a link to `/verify-email?token=...`. The page sends the token to `POST /api/v1/auth/verify-email {token}`, which confirms the address and answers like a login. Until then, a sign-in answers `403 {"error": "email_not_verified"}`; `POST /api/v1/auth/verify-email/resend {email}` sends a new link (same answer whether or not the address exists). A magic link or a password reset also confirms the address. Links work once, for 24 hours.
+
+A company created by sign-up gets the `SIGNUP_MAX_*` limits. Over a limit, adding a user answers `409 seat_limit` and adding a lead, listing or rental property answers `409` with a message naming the limit.
+
 ### Token Refresh
 
 Access tokens expire after 15 minutes (configurable). Use the refresh token to get a new one:
@@ -426,6 +434,9 @@ Authorization: Bearer <jwt_token>
 | `JWT_REFRESH_EXPIRY_DAYS` | — | `7` | Refresh token lifetime (days) |
 | `ALLOWED_ORIGINS` | ✅ | `*` | CORS — set to your frontend URL in production |
 | `APP_COMPANY_ID` | — | `00000000-0000-0000-0000-000000000001` | Single-tenant company UUID |
+| `ALLOW_REGISTRATION` | — | `false` | Open self-service sign-up to everyone |
+| `REQUIRE_EMAIL_VERIFICATION` | — | `false` | New sign-ups must confirm their email before the first sign-in (needs email configured) |
+| `SIGNUP_MAX_USERS` / `SIGNUP_MAX_LEADS` / `SIGNUP_MAX_LISTINGS` / `SIGNUP_MAX_PROPERTIES` | — | `0` | Limits stored on each company created by sign-up; `0` = no limit |
 | `WA_VERIFY_TOKEN` | WhatsApp | — | Meta webhook verification token |
 | `WA_APP_SECRET` | WhatsApp | — | App secret for HMAC signature validation. Without it inbound webhooks are refused (503) |
 | `WA_INSECURE_SKIP_SIGNATURE` | — | `false` | Local testing only: `true` accepts unsigned webhooks while `WA_APP_SECRET` is empty. Ignored when `APP_ENV=production` |

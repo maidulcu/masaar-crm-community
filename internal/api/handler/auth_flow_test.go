@@ -33,7 +33,10 @@ type authEnv struct {
 }
 
 // newAuthEnv needs Postgres (TEST_DATABASE_URL) and Redis (TEST_REDIS_ADDR).
-func newAuthEnv(t *testing.T) *authEnv {
+func newAuthEnv(t *testing.T) *authEnv { return newAuthEnvWith(t, nil) }
+
+// newAuthEnvWith lets a test change the configuration before the handler is built.
+func newAuthEnvWith(t *testing.T, tweak func(*config.Config)) *authEnv {
 	t.Helper()
 	url, addr := os.Getenv("TEST_DATABASE_URL"), os.Getenv("TEST_REDIS_ADDR")
 	if url == "" || addr == "" {
@@ -53,6 +56,9 @@ func newAuthEnv(t *testing.T) *authEnv {
 		AllowRegistration: true, TrialDurationDays: 14, MagicLinkExpiryMin: 15, MagicLinkRateLimit: 3,
 		AppURL: "http://localhost:3000",
 	}
+	if tweak != nil {
+		tweak(cfg)
+	}
 	h := NewAuthHandler(e.users, repo.NewCompanyRepo(pool), rdb, cfg, repo.NewAuditLogRepo(pool), nil, sms.NewClient("k", "t", "s"))
 	app := fiber.New(fiber.Config{ProxyHeader: "X-Real-IP"}) // lets a test choose the client address
 	app.Post("/login", h.Login)
@@ -62,6 +68,8 @@ func newAuthEnv(t *testing.T) *authEnv {
 	app.Post("/reset", h.ResetPassword)
 	app.Post("/magic/verify", h.VerifyMagicLink)
 	app.Post("/sms/request", h.RequestSMSOTP)
+	app.Post("/verify-email", h.VerifyEmail)
+	app.Post("/verify-email/resend", h.ResendVerification)
 	e.app = app
 
 	t.Cleanup(func() {
@@ -69,6 +77,7 @@ func newAuthEnv(t *testing.T) *authEnv {
 		like := "%" + e.tag + "%"
 		_, _ = pool.Exec(c, `DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)`, like)
 		_, _ = pool.Exec(c, `DELETE FROM audit_logs WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)`, like)
+		_, _ = pool.Exec(c, `DELETE FROM leads WHERE company_id IN (SELECT id FROM companies WHERE subdomain LIKE $1)`, like)
 		_, _ = pool.Exec(c, `DELETE FROM users WHERE email LIKE $1`, like)
 		_, _ = pool.Exec(c, `DELETE FROM company_settings WHERE company_id IN (SELECT id FROM companies WHERE subdomain LIKE $1)`, like)
 		_, _ = pool.Exec(c, `DELETE FROM companies WHERE subdomain LIKE $1`, like)

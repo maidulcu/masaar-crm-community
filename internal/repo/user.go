@@ -376,3 +376,18 @@ func (r *UserRepo) SeatAvailable(ctx context.Context, companyID, exclude uuid.UU
 		FROM companies c WHERE c.id = $1`, companyID, exclude).Scan(&ok)
 	return ok, err
 }
+
+// EmailVerified reports whether the user has confirmed their email address. Only public
+// sign-ups on a deployment that requires verification start unverified.
+func (r *UserRepo) EmailVerified(ctx context.Context, id uuid.UUID) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `SELECT email_verified_at IS NOT NULL FROM users WHERE id = $1`, id).Scan(&ok)
+	return ok, err
+}
+
+// MarkEmailVerified records that the user proved they own their email address (a verification
+// link, a magic link or a password reset). An earlier verification time is kept.
+func (r *UserRepo) MarkEmailVerified(ctx context.Context, id uuid.UUID) error {
+	_, err := r.db.Exec(ctx, `UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1`, id)
+	return err
+}
