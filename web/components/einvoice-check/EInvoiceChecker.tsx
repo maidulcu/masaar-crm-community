@@ -840,6 +840,8 @@ export function EInvoiceChecker() {
             'This tool follows the Ministry of Finance e-invoicing guidelines (v2.1). It is not tax advice.')}</p>
           <div className="flex gap-5">
             <Link href="/help" className="hover:text-surface-900">{t('المساعدة', 'Help')}</Link>
+            <Link href="/terms" className="hover:text-surface-900">{t('الشروط', 'Terms')}</Link>
+            <Link href="/privacy" className="hover:text-surface-900">{t('الخصوصية', 'Privacy')}</Link>
             <Link href="/login" className="hover:text-surface-900">{t('تسجيل الدخول', 'Sign in')}</Link>
           </div>
         </div>

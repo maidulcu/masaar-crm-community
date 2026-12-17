@@ -3252,6 +3252,17 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "email_not_verified: the address is not confirmed yet",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
                     "429": {
                         "description": "Too many login attempts",
                         "schema": {
@@ -3518,7 +3529,7 @@
         },
         "/auth/register": {
             "post": {
-                "description": "Creates a new company with a 90-day trial and an admin user. Rate-limited: 3 req/min/IP.",
+                "description": "Creates a new company with a trial and an admin user. Rate-limited: 3 req/min/IP. When the server requires email verification, the answer is {verification_required: true, email} with no session: the user signs in by opening the link mailed to them (POST /auth/verify-email). accept_terms records consent to the terms of service.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3538,6 +3549,9 @@
                         "schema": {
                             "type": "object",
                             "properties": {
+                                "accept_terms": {
+                                    "type": "boolean"
+                                },
                                 "company_name": {
                                     "type": "string"
                                 },
@@ -3572,6 +3586,9 @@
                                 "company": {
                                     "type": "object"
                                 },
+                                "email": {
+                                    "type": "string"
+                                },
                                 "expires_in": {
                                     "type": "integer"
                                 },
@@ -3580,6 +3597,9 @@
                                 },
                                 "user": {
                                     "type": "object"
+                                },
+                                "verification_required": {
+                                    "type": "boolean"
                                 }
                             }
                         }
@@ -3932,6 +3952,136 @@
                                     "items": {
                                         "type": "string"
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/verify-email": {
+            "post": {
+                "description": "Consumes the one-time token from the verification email, marks the address as confirmed and signs the user in (same response as login).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Confirm email address",
+                "parameters": [
+                    {
+                        "description": "Token from the verification link",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "token": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "access_token": {
+                                    "type": "string"
+                                },
+                                "company": {
+                                    "type": "object"
+                                },
+                                "expires_in": {
+                                    "type": "integer"
+                                },
+                                "user": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/verify-email/resend": {
+            "post": {
+                "description": "Mails a new confirmation link to an account that has not confirmed its email yet. Always answers the same way, whether or not the address is registered.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Send a new verification email",
+                "parameters": [
+                    {
+                        "description": "Email address used at sign-up",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "email": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "message": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
                                 }
                             }
                         }

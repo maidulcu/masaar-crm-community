@@ -1,5 +1,5 @@
 import { getToken, saveSession, getUser, clearSession, saveCompany } from './auth'
-import type { AuthUser, Company, LoginResponse, Payment } from '@/types'
+import type { AuthUser, Company, LoginResponse, Payment, TwoFactorPending } from '@/types'
 
 const BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -652,11 +652,16 @@ export const api = {
       request<{ secret: string; otpauth_url: string }>('/api/v1/auth/totp/enroll', { method: 'POST', body: JSON.stringify({ pending_token }) }),
     confirmEnrollTOTP: (pending_token: string, code: string) =>
       request<LoginResponse>('/api/v1/auth/totp/enroll/confirm', { method: 'POST', body: JSON.stringify({ pending_token, code }) }),
-    register: (data: { name: string; email: string; password: string; company_name: string; subdomain: string; turnstile_token?: string }) =>
-      request('/api/v1/auth/register', {
+    register: (data: { name: string; email: string; password: string; company_name: string; subdomain: string; turnstile_token?: string; accept_terms?: boolean }) =>
+      request<LoginResponse | { verification_required: true; email: string }>('/api/v1/auth/register', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+    /** Confirms the email address with the token from the link and signs the user in. */
+    verifyEmail: (token: string) =>
+      request<LoginResponse | TwoFactorPending>('/api/v1/auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) }),
+    resendVerification: (email: string) =>
+      request<{ message: string }>('/api/v1/auth/verify-email/resend', { method: 'POST', body: JSON.stringify({ email }) }),
   },
 
   // ─── Contacts ───────────────────────────────────────────────────────────────

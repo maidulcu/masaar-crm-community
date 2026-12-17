@@ -211,6 +211,7 @@ var publicV1Routes = map[string]bool{
 	"/api/v1/auth/magic-link/request": true, "/api/v1/auth/magic-link/verify": true,
 	"/api/v1/auth/sms/request": true, "/api/v1/auth/sms/verify": true,
 	"/api/v1/auth/forgot-password": true, "/api/v1/auth/reset-password": true,
+	"/api/v1/auth/verify-email": true, "/api/v1/auth/verify-email/resend": true,
 	"/api/v1/auth/verify-totp": true, "/api/v1/auth/totp/enroll": true, "/api/v1/auth/totp/enroll/confirm": true,
 }
 

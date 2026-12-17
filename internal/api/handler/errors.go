@@ -4,6 +4,7 @@ import (
 	"errors"
 	"github.com/maidulcu/masaar-crm/internal/cheque"
 	"log"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -42,6 +43,13 @@ func apiError(err error) (int, string) {
 		errors.Is(err, repo.ErrForeignReference),
 		errors.Is(err, repo.ErrUserNotFound):
 		return fiber.StatusNotFound, "not found"
+	case errors.As(err, &pgErr) && pgErr.Code == "P0001" && strings.HasPrefix(pgErr.Message, "record_limit:"):
+		// Raised by the enforce_company_record_limit trigger (migration 0087).
+		what := strings.TrimPrefix(pgErr.Message, "record_limit:")
+		if what == "rental_properties" {
+			what = "properties"
+		}
+		return fiber.StatusConflict, "your plan's limit for " + what + " is reached; delete some or upgrade the plan"
 	case errors.As(err, &pgErr):
 		switch pgErr.Code {
 		case "23505": // unique_violation

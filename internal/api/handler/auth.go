@@ -90,6 +90,7 @@ func NewAuthHandler(users *repo.UserRepo, companyRepo *repo.CompanyRepo, rdb *re
 // @Success      200   {object}  object{access_token=string,refresh_token=string,expires_in=int,user=object}
 // @Failure      400   {object}  object{error=string}
 // @Failure      401   {object}  object{error=string}
+// @Failure      403   {object}  object{error=string}  "email_not_verified: the address is not confirmed yet"
 // @Failure      429   {object}  object{error=string}  "Too many login attempts"
 // @Router       /auth/login [post]
 func (h *AuthHandler) Login(c *fiber.Ctx) error {
@@ -142,6 +143,15 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 // it checks the company, creates the token pair, stores the refresh token and answers
 // with the login response (plus any extra fields).
 func (h *AuthHandler) completeLogin(c *fiber.Ctx, user *domain.User, extra fiber.Map) error {
+	// A public sign-up that has not confirmed its email address gets no session.
+	if verified, err := h.users.EmailVerified(c.Context(), user.ID); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "internal error"})
+	} else if !verified {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+			"error":  "email_not_verified",
+			"detail": "confirm your email address with the link we sent, or ask for a new one",
+		})
+	}
 	// Load company and check active/trial
 	company, daysRemaining, cerr := h.loadCompany(c.Context(), user)
 	if cerr != nil {
@@ -467,6 +477,10 @@ func (h *AuthHandler) ResetPassword(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to update password"})
 	}
 
+	// The reset link went to the address, so the user owns it.
+	if err := h.users.MarkEmailVerified(c.Context(), userID); err != nil {
+		log.Printf("password reset: mark email verified for %s: %v", userID, err)
+	}
 	// A reset usually means the old password is compromised: end every existing session.
 	if err := session.RevokeAll(c.Context(), h.redis, userID); err != nil {
 		log.Printf("password reset: revoke sessions for %s: %v", userID, err)
@@ -495,12 +509,12 @@ func registrationAllowed(open bool, userCount int, countErr error) bool {
 
 // Register godoc
 // @Summary      Register new company
-// @Description  Creates a new company with a 90-day trial and an admin user. Rate-limited: 3 req/min/IP.
+// @Description  Creates a new company with a trial and an admin user. Rate-limited: 3 req/min/IP. When the server requires email verification, the answer is {verification_required: true, email} with no session: the user signs in by opening the link mailed to them (POST /auth/verify-email). accept_terms records consent to the terms of service.
 // @Tags         Auth
 // @Accept       json
 // @Produce      json
-// @Param        body  body      object{name=string,email=string,password=string,company_name=string,subdomain=string,turnstile_token=string}  true  "Registration details"
-// @Success      201   {object}  object{access_token=string,refresh_token=string,expires_in=int,user=object,company=object}
+// @Param        body  body      object{name=string,email=string,password=string,company_name=string,subdomain=string,turnstile_token=string,accept_terms=bool}  true  "Registration details"
+// @Success      201   {object}  object{access_token=string,refresh_token=string,expires_in=int,user=object,company=object,verification_required=bool,email=string}
 // @Failure      400   {object}  object{error=string}
 // @Failure      409   {object}  object{error=string}
 // @Failure      422   {object}  object{error=string}
@@ -524,6 +538,7 @@ func (h *AuthHandler) Register(c *fiber.Ctx) error {
 		CompanyName    string `json:"company_name"`
 		Subdomain      string `json:"subdomain"`
 		TurnstileToken string `json:"turnstile_token"`
+		AcceptTerms    bool   `json:"accept_terms"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request"})
@@ -559,14 +574,22 @@ func (h *AuthHandler) Register(c *fiber.Ctx) error {
 	// it, so concurrent sign-ups cannot slip past them and a failure leaves nothing behind.
 	bootstrapID, _ := uuid.Parse(h.config.AppCompanyID) // zero value (no bootstrap) if unset/invalid
 	company, user, err := h.companyRepo.RegisterTenant(c.Context(), repo.RegistrationInput{
-		CompanyName:        f.CompanyName,
-		Subdomain:          f.Subdomain,
-		TrialDurationDays:  h.config.TrialDurationDays,
-		AdminName:          f.Name,
-		AdminEmail:         f.Email,
-		AdminPasswordHash:  string(hash),
-		OpenRegistration:   h.config.AllowRegistration,
-		BootstrapCompanyID: bootstrapID,
+		CompanyName:         f.CompanyName,
+		Subdomain:           f.Subdomain,
+		TrialDurationDays:   h.config.TrialDurationDays,
+		AdminName:           f.Name,
+		AdminEmail:          f.Email,
+		AdminPasswordHash:   string(hash),
+		OpenRegistration:    h.config.AllowRegistration,
+		BootstrapCompanyID:  bootstrapID,
+		RequireVerification: h.config.RequireEmailVerification,
+		TermsAccepted:       body.AcceptTerms,
+		Limits: repo.CompanyLimits{
+			Users:      h.config.SignupMaxUsers,
+			Leads:      h.config.SignupMaxLeads,
+			Listings:   h.config.SignupMaxListings,
+			Properties: h.config.SignupMaxProperties,
+		},
 	})
 	switch {
 	case err == nil:
@@ -587,6 +610,15 @@ func (h *AuthHandler) Register(c *fiber.Ctx) error {
 		"company_id":   company.ID.String(),
 		"company_name": company.Name,
 	})
+
+	// A sign-up that must confirm its email gets no session yet: the link we send signs it in.
+	if verified, err := h.users.EmailVerified(c.Context(), user.ID); err == nil && !verified {
+		h.sendVerificationEmail(context.Background(), user)
+		return c.Status(fiber.StatusCreated).JSON(fiber.Map{
+			"verification_required": true,
+			"email":                 user.Email,
+		})
+	}
 
 	// Generate JWT
 	access, refresh, err := h.generateTokenPair(user)
@@ -819,6 +851,10 @@ func (h *AuthHandler) VerifyMagicLink(c *fiber.Ctx) error {
 
 	if !user.IsActive {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "account is deactivated"})
+	}
+	// Opening a link sent to the address proves the user owns it.
+	if err := h.users.MarkEmailVerified(c.Context(), user.ID); err != nil {
+		log.Printf("magic link: mark email verified for %s: %v", user.ID, err)
 	}
 	if pending, err := h.twoFactorGate(c, user, "magic_link"); pending || err != nil {
 		return err

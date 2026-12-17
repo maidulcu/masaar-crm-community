@@ -13,6 +13,16 @@ const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ''
 const SIGNUP_ENABLED = process.env.NEXT_PUBLIC_SIGNUP_ENABLED !== 'false'
 const PROVIDER_NAME = process.env.NEXT_PUBLIC_ACCOUNT_PROVIDER_NAME ?? ''
 const PROVIDER_URL = process.env.NEXT_PUBLIC_ACCOUNT_PROVIDER_URL ?? ''
+const TERMS_URL = process.env.NEXT_PUBLIC_TERMS_URL || '/terms'
+const PRIVACY_URL = process.env.NEXT_PUBLIC_PRIVACY_URL || '/privacy'
+
+// workspaceId makes the company's internal identifier (the API's subdomain field) from its name,
+// with a random suffix so two companies with the same name never collide. People never see it.
+function workspaceId(company: string): string {
+  const slug = company.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30)
+  const rand = Math.random().toString(36).slice(2, 7).padEnd(5, '0')
+  return `${slug.length >= 2 ? slug : 'co'}-${rand}`
+}
 
 export default function SignupPage() {
   const { setSession } = useAuthStore()
@@ -23,7 +33,9 @@ export default function SignupPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [companyName, setCompanyName] = useState('')
-  const [subdomain, setSubdomain] = useState('')
+  const [acceptTerms, setAcceptTerms] = useState(false)
+  const [sentTo, setSentTo] = useState('')
+  const [resent, setResent] = useState(false)
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -32,8 +44,12 @@ export default function SignupPage() {
     e.preventDefault()
     setError('')
 
-    if (!name || !email || !password || !companyName || !subdomain) {
+    if (!name || !email || !password || !companyName) {
       setError('All fields are required')
+      return
+    }
+    if (!acceptTerms) {
+      setError('Please accept the terms of service and privacy policy')
       return
     }
 
@@ -53,16 +69,23 @@ export default function SignupPage() {
         email,
         password,
         company_name: companyName,
-        subdomain,
+        subdomain: workspaceId(companyName),
         turnstile_token: turnstileToken ?? '',
-      }) as LoginResponse
-      setSession(res.access_token, res.user, res.company)
+        accept_terms: acceptTerms,
+      })
+      if ('verification_required' in res) {
+        // No session yet: the link in the email signs the user in.
+        setSentTo(res.email)
+        return
+      }
+      const session = res as LoginResponse
+      setSession(session.access_token, session.user, session.company)
       router.push('/onboarding')
     } catch (err: any) {
       // The API answers conflicts with machine codes; show people a sentence instead.
       const messages: Record<string, string> = {
         email_taken: 'An account with this email already exists. Sign in instead.',
-        subdomain_taken: 'This subdomain is already taken. Please choose another.',
+        subdomain_taken: 'Something went wrong creating your workspace. Please try again.',
       }
       setError(messages[err.message] || err.message || 'Registration failed')
       turnstileRef.current?.reset()
@@ -99,6 +122,43 @@ export default function SignupPage() {
     )
   }
 
+  if (sentTo) {
+    const resend = async () => {
+      try {
+        await api.auth.resendVerification(sentTo)
+      } finally {
+        setResent(true)
+      }
+    }
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-md text-center bg-white rounded-2xl shadow-xl border border-gray-100 p-8 space-y-4">
+          <div className="mx-auto w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l9 6 9-6M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <h1 className="text-xl font-bold text-gray-900" dir="ltr">Check your inbox</h1>
+          <p className="text-sm text-gray-600" dir="ltr">
+            We sent a link to <span className="font-medium text-gray-900">{sentTo}</span>. Open it to confirm your email and start using Masaar. The link works for 24 hours.
+          </p>
+          <p className="text-sm text-gray-600" dir="rtl">
+            أرسلنا رابطاً إلى بريدك الإلكتروني. افتحه لتأكيد بريدك والبدء في استخدام مسار.
+          </p>
+          <p className="text-xs text-gray-500" dir="ltr">No email? Check your spam folder, or ask for a new link.</p>
+          <button
+            type="button"
+            onClick={resend}
+            disabled={resent}
+            className="text-sm font-medium text-blue-600 hover:text-blue-700 disabled:text-gray-400"
+          >
+            {resent ? 'A new link is on its way' : 'Send a new link'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
@@ -124,23 +184,6 @@ export default function SignupPage() {
               placeholder="e.g. Dubai Properties LLC"
               required
             />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">{'Subdomain'}</label>
-            <div className="flex rounded-lg border border-gray-300 focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-transparent overflow-hidden">
-              <input
-                type="text"
-                value={subdomain}
-                onChange={e => setSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                className="flex-1 px-4 py-2.5 text-sm outline-none"
-                placeholder="your-company"
-                required
-              />
-              <span className="bg-gray-50 text-gray-400 text-sm px-3 py-2.5 border-l border-gray-200 whitespace-nowrap">
-                .masaar.app
-              </span>
-            </div>
           </div>
 
           <div>
@@ -183,6 +226,22 @@ export default function SignupPage() {
             )}
           </div>
 
+          <label className="flex items-start gap-2 text-sm text-gray-600">
+            <input
+              type="checkbox"
+              checked={acceptTerms}
+              onChange={e => setAcceptTerms(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              required
+            />
+            <span>
+              I agree to the{' '}
+              <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Terms of Service</a>
+              {' '}and{' '}
+              <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Privacy Policy</a>.
+            </span>
+          </label>
+
           {TURNSTILE_SITE_KEY && (
             <div className="flex justify-center">
               <Turnstile
@@ -197,7 +256,7 @@ export default function SignupPage() {
 
           <button
             type="submit"
-            disabled={loading || (!!TURNSTILE_SITE_KEY && !turnstileToken)}
+            disabled={loading || !acceptTerms || (!!TURNSTILE_SITE_KEY && !turnstileToken)}
             className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium rounded-lg py-2.5 text-sm transition"
           >
             {loading ? 'Creating account…' : 'Create account'}

@@ -50,6 +50,9 @@ self.addEventListener('fetch', (event) => {
   // Public endpoints (signing links, the e-invoicing checker) answer anonymous visitors right
   // away: never cache them or queue them for a later replay.
   if (url.pathname.startsWith('/api/public/')) return
+  // Sign-in, sign-up and token calls must reach the server now or fail: a queued replay would
+  // hand the page a fake answer with no session in it.
+  if (url.pathname.startsWith('/api/v1/auth/')) return
 
   // ── Static assets (JS, CSS, fonts, images) → Cache-first ──────────────────
   if (STATIC_EXT.test(url.pathname) || url.pathname.startsWith('/_next/static')) {
