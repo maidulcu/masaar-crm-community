@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
+### Phone sign-in only when SMS is set up
+- The **SMS** option on `/login` is hidden unless `NEXT_PUBLIC_SMS_LOGIN_ENABLED=true` (set it together with `SMSCOUNTRY_ENABLED=true` on the API). Before, it was always shown, and on instances without an SMS provider the code never arrived.
+
 ### Safer open sign-up
 
 Migration 0087 (adds columns and triggers; existing users count as verified and existing companies have no limits).

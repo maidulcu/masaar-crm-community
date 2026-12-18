@@ -18,6 +18,8 @@ const SIGNUP_ENABLED = process.env.NEXT_PUBLIC_SIGNUP_ENABLED !== 'false'
 // Optional: the service that creates accounts on such instances, shown to visitors instead.
 const PROVIDER_NAME = process.env.NEXT_PUBLIC_ACCOUNT_PROVIDER_NAME ?? ''
 const PROVIDER_URL = process.env.NEXT_PUBLIC_ACCOUNT_PROVIDER_URL ?? ''
+// Phone (SMS code) sign-in is offered only when the instance has an SMS provider (SMSCOUNTRY_ENABLED on the API).
+const SMS_LOGIN_ENABLED = process.env.NEXT_PUBLIC_SMS_LOGIN_ENABLED === 'true'
 
 async function verifyTurnstile(token: string): Promise<boolean> {
   const res = await fetch('/api/verify-turnstile', {
@@ -431,7 +433,7 @@ export default function LoginPage() {
               </form>
 
             /* SMS form */
-            ) : mode === 'sms' ? (
+            ) : mode === 'sms' && SMS_LOGIN_ENABLED ? (
               <form
                 onSubmit={handleSMSRequest}
                 className="relative bg-white rounded-2xl shadow-card border border-surface-200/70 p-7 space-y-4 animate-scale-in"
@@ -581,11 +583,15 @@ export default function LoginPage() {
                     className="text-xs font-medium text-surface-500 hover:text-primary-600 transition-colors">
                     {t('رابط البريد', 'Magic link')}
                   </button>
-                  <span className="text-surface-300 text-xs">·</span>
-                  <button type="button" onClick={() => resetMode('sms')}
-                    className="text-xs font-medium text-surface-500 hover:text-primary-600 transition-colors">
-                    {t('رسالة نصية', 'SMS')}
-                  </button>
+                  {SMS_LOGIN_ENABLED && (
+                    <>
+                      <span className="text-surface-300 text-xs">·</span>
+                      <button type="button" onClick={() => resetMode('sms')}
+                        className="text-xs font-medium text-surface-500 hover:text-primary-600 transition-colors">
+                        {t('رسالة نصية', 'SMS')}
+                      </button>
+                    </>
+                  )}
                 </div>
               </form>
             )}
