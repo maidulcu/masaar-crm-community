@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
+### Go security update
+- Go 1.26.10 → 1.26.12, which fixes the standard-library vulnerabilities `govulncheck` reported. Builds with `GOTOOLCHAIN=auto` download it on their own; otherwise update Go first.
+
 ### Last contact and response time are now recorded
 
 Migration 0089 (adds `leads.first_contacted_at` and fills it and `last_contacted_at` from recorded history).
