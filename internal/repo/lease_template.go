@@ -29,10 +29,10 @@ func (r *LeaseTemplateRepo) List(ctx context.Context, companyID uuid.UUID, page,
 	}
 
 	const q = `
-		SELECT id, company_id, name, description, is_default, payment_frequency, payment_day_of_month,
-		       auto_generate_payments, default_security_deposit_percent, default_utility_charges,
-		       default_late_fee_percent, default_lease_duration_months, default_notice_period_days,
-		       default_renewal_duration_months, template_document_url, terms_conditions, status,
+		SELECT id, company_id, name, COALESCE(description, ''), COALESCE(is_default, FALSE), payment_frequency, COALESCE(payment_day_of_month, 0),
+		       COALESCE(auto_generate_payments, TRUE), COALESCE(default_security_deposit_percent, 0), COALESCE(default_utility_charges, 0),
+		       COALESCE(default_late_fee_percent, 0), COALESCE(default_lease_duration_months, 0), COALESCE(default_notice_period_days, 0),
+		       COALESCE(default_renewal_duration_months, 0), COALESCE(template_document_url, ''), COALESCE(terms_conditions, ''), COALESCE(status, 'active'),
 		       created_at, updated_at, created_by, updated_by
 		FROM lease_templates
 		WHERE company_id = $1
@@ -74,10 +74,10 @@ func (r *LeaseTemplateRepo) GetByID(ctx context.Context, id uuid.UUID) (*domain.
 		return nil, err
 	}
 	const q = `
-		SELECT id, company_id, name, description, is_default, payment_frequency, payment_day_of_month,
-		       auto_generate_payments, default_security_deposit_percent, default_utility_charges,
-		       default_late_fee_percent, default_lease_duration_months, default_notice_period_days,
-		       default_renewal_duration_months, template_document_url, terms_conditions, status,
+		SELECT id, company_id, name, COALESCE(description, ''), COALESCE(is_default, FALSE), payment_frequency, COALESCE(payment_day_of_month, 0),
+		       COALESCE(auto_generate_payments, TRUE), COALESCE(default_security_deposit_percent, 0), COALESCE(default_utility_charges, 0),
+		       COALESCE(default_late_fee_percent, 0), COALESCE(default_lease_duration_months, 0), COALESCE(default_notice_period_days, 0),
+		       COALESCE(default_renewal_duration_months, 0), COALESCE(template_document_url, ''), COALESCE(terms_conditions, ''), COALESCE(status, 'active'),
 		       created_at, updated_at, created_by, updated_by
 		FROM lease_templates WHERE id = $1 AND company_id = $2
 	`
@@ -186,10 +186,10 @@ func (r *LeaseTemplateRepo) Delete(ctx context.Context, id uuid.UUID) error {
 
 func (r *LeaseTemplateRepo) GetDefault(ctx context.Context, companyID uuid.UUID) (*domain.LeaseTemplate, error) {
 	const q = `
-		SELECT id, company_id, name, description, is_default, payment_frequency, payment_day_of_month,
-		       auto_generate_payments, default_security_deposit_percent, default_utility_charges,
-		       default_late_fee_percent, default_lease_duration_months, default_notice_period_days,
-		       default_renewal_duration_months, template_document_url, terms_conditions, status,
+		SELECT id, company_id, name, COALESCE(description, ''), COALESCE(is_default, FALSE), payment_frequency, COALESCE(payment_day_of_month, 0),
+		       COALESCE(auto_generate_payments, TRUE), COALESCE(default_security_deposit_percent, 0), COALESCE(default_utility_charges, 0),
+		       COALESCE(default_late_fee_percent, 0), COALESCE(default_lease_duration_months, 0), COALESCE(default_notice_period_days, 0),
+		       COALESCE(default_renewal_duration_months, 0), COALESCE(template_document_url, ''), COALESCE(terms_conditions, ''), COALESCE(status, 'active'),
 		       created_at, updated_at, created_by, updated_by
 		FROM lease_templates
 		WHERE company_id = $1 AND is_default = TRUE

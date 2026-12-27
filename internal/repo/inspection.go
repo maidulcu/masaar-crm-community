@@ -35,7 +35,7 @@ func (r *InspectionTemplateRepo) Create(ctx context.Context, template *domain.In
 
 func (r *InspectionTemplateRepo) List(ctx context.Context, companyID uuid.UUID) ([]domain.InspectionTemplate, error) {
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, template_name, inspection_type, checklist_items, estimated_duration_minutes, created_at
+		SELECT id, company_id, template_name, inspection_type, checklist_items, COALESCE(estimated_duration_minutes, 0), created_at
 		FROM inspection_templates
 		WHERE company_id = $1
 		ORDER BY template_name
@@ -68,7 +68,7 @@ func (r *InspectionTemplateRepo) Get(ctx context.Context, id uuid.UUID) (*domain
 	var t domain.InspectionTemplate
 	var checklistJSON []byte
 	err = r.conn.QueryRow(ctx, `
-		SELECT id, company_id, template_name, inspection_type, checklist_items, estimated_duration_minutes, created_at
+		SELECT id, company_id, template_name, inspection_type, checklist_items, COALESCE(estimated_duration_minutes, 0), created_at
 		FROM inspection_templates
 		WHERE id = $1 AND company_id = $2
 	`, id, cid).Scan(&t.ID, &t.CompanyID, &t.TemplateName, &t.InspectionType, &checklistJSON, &t.EstimatedDurationMinutes, &t.CreatedAt)
@@ -130,7 +130,7 @@ func (r *InspectionRepo) Get(ctx context.Context, id uuid.UUID) (*domain.Inspect
 	var insp domain.Inspection
 	var checklistJSON []byte
 	err = r.conn.QueryRow(ctx, `
-		SELECT id, company_id, property_id, template_id, inspection_type, scheduled_date, completed_date, inspector_id, tenant_id, status, findings, severity_level, photos_urls, checklist_results, created_by, created_at, updated_at
+		SELECT id, company_id, property_id, template_id, COALESCE(inspection_type, ''), scheduled_date, completed_date, inspector_id, tenant_id, status, COALESCE(findings, ''), COALESCE(severity_level, ''), photos_urls, checklist_results, created_by, created_at, updated_at
 		FROM inspections
 		WHERE id = $1 AND company_id = $2
 	`, id, cid).Scan(
@@ -153,7 +153,7 @@ func (r *InspectionRepo) List(ctx context.Context, companyID uuid.UUID, limit, o
 	}
 
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, property_id, template_id, inspection_type, scheduled_date, completed_date, inspector_id, tenant_id, status, findings, severity_level, photos_urls, checklist_results, created_by, created_at, updated_at
+		SELECT id, company_id, property_id, template_id, COALESCE(inspection_type, ''), scheduled_date, completed_date, inspector_id, tenant_id, status, COALESCE(findings, ''), COALESCE(severity_level, ''), photos_urls, checklist_results, created_by, created_at, updated_at
 		FROM inspections
 		WHERE company_id = $1
 		ORDER BY scheduled_date DESC
@@ -191,7 +191,7 @@ func (r *InspectionRepo) ListByProperty(ctx context.Context, propertyID uuid.UUI
 	}
 
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, property_id, template_id, inspection_type, scheduled_date, completed_date, inspector_id, tenant_id, status, findings, severity_level, photos_urls, checklist_results, created_by, created_at, updated_at
+		SELECT id, company_id, property_id, template_id, COALESCE(inspection_type, ''), scheduled_date, completed_date, inspector_id, tenant_id, status, COALESCE(findings, ''), COALESCE(severity_level, ''), photos_urls, checklist_results, created_by, created_at, updated_at
 		FROM inspections
 		WHERE property_id = $1 AND company_id = $4
 		ORDER BY scheduled_date DESC

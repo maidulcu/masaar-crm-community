@@ -47,8 +47,8 @@ func (r *DocumentRepo) GetTemplate(ctx context.Context, id uuid.UUID) (*domain.D
 		return nil, err
 	}
 	const q = `
-		SELECT id, company_id, template_name, document_type, template_content, language,
-		       signature_required, signature_fields, created_by, created_at
+		SELECT id, company_id, template_name, COALESCE(document_type, ''), COALESCE(template_content, ''), COALESCE(language, ''),
+		       COALESCE(signature_required, FALSE), signature_fields, created_by, created_at
 		FROM document_templates WHERE id = $1 AND company_id = $2
 	`
 	t := &domain.DocumentTemplate{}
@@ -76,8 +76,8 @@ func (r *DocumentRepo) ListTemplates(ctx context.Context, companyID uuid.UUID, p
 	}
 
 	const q = `
-		SELECT id, company_id, template_name, document_type, template_content, language,
-		       signature_required, signature_fields, created_by, created_at
+		SELECT id, company_id, template_name, COALESCE(document_type, ''), COALESCE(template_content, ''), COALESCE(language, ''),
+		       COALESCE(signature_required, FALSE), signature_fields, created_by, created_at
 		FROM document_templates WHERE company_id = $1
 		ORDER BY created_at DESC
 		LIMIT $2 OFFSET $3
