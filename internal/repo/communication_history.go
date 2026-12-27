@@ -202,7 +202,8 @@ func (r *CommunicationHistoryRepo) UpdateStatus(ctx context.Context, id int64, s
 
 // LogWhatsApp adds a WhatsApp message to the timeline of the contact's most recent lead.
 // Timeline entries belong to a lead, so a contact with no lead yet gets none (returns false);
-// the message itself is always kept in the WhatsApp thread.
+// the message itself is always kept in the WhatsApp thread. An outbound message also marks
+// the lead as contacted.
 func (r *CommunicationHistoryRepo) LogWhatsApp(ctx context.Context, contactID uuid.UUID, comm *domain.CommunicationHistory) (bool, error) {
 	cid, err := tenant.From(ctx)
 	if err != nil {
@@ -220,6 +221,11 @@ func (r *CommunicationHistoryRepo) LogWhatsApp(ctx context.Context, contactID uu
 		comm.ExternalID, comm.Status, comm.CreatedBy, cid)
 	if err != nil {
 		return false, err
+	}
+	if comm.Direction == "outbound" {
+		if err := touchContactLead(ctx, r.pool, cid, contactID); err != nil {
+			return tag.RowsAffected() > 0, err
+		}
 	}
 	return tag.RowsAffected() > 0, nil
 }

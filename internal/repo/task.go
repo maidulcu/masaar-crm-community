@@ -203,7 +203,8 @@ func (r *TaskRepo) Update(ctx context.Context, t *domain.Task) error {
 	return nil
 }
 
-// SetStatus marks a task open, done or cancelled.
+// SetStatus marks a task open, done or cancelled. Completing a call or meeting with a lead or
+// contact marks the lead as contacted.
 func (r *TaskRepo) SetStatus(ctx context.Context, id uuid.UUID, status string) error {
 	cid, err := tenant.From(ctx)
 	if err != nil {
@@ -212,17 +213,28 @@ func (r *TaskRepo) SetStatus(ctx context.Context, id uuid.UUID, status string) e
 	if status != "open" && status != "done" && status != "cancelled" {
 		return errors.New("invalid task status")
 	}
-	tag, err := r.db.Exec(ctx, `
-		UPDATE tasks SET status = $1::text,
-		       completed_at = CASE WHEN $1::text = 'done' THEN NOW() ELSE NULL END, updated_at = NOW()
-		 WHERE id = $2 AND company_id = $3`, status, id, cid)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
-	}
-	return nil
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var typ string
+		var relatedType *string
+		var relatedID *uuid.UUID
+		if err := tx.QueryRow(ctx, `
+			UPDATE tasks SET status = $1::text,
+			       completed_at = CASE WHEN $1::text = 'done' THEN NOW() ELSE NULL END, updated_at = NOW()
+			 WHERE id = $2 AND company_id = $3
+			RETURNING type, related_type, related_id`, status, id, cid).Scan(&typ, &relatedType, &relatedID); err != nil {
+			return err
+		}
+		if status != "done" || (typ != "call" && typ != "meeting") || relatedType == nil || relatedID == nil {
+			return nil
+		}
+		switch *relatedType {
+		case "lead":
+			return touchLead(ctx, tx, cid, *relatedID)
+		case "contact":
+			return touchContactLead(ctx, tx, cid, *relatedID)
+		}
+		return nil
+	})
 }
 
 // Delete removes a task.

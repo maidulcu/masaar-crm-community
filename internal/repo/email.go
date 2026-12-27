@@ -3,9 +3,11 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/maidulcu/masaar-crm/internal/domain"
 	"github.com/maidulcu/masaar-crm/internal/tenant"
@@ -56,6 +58,8 @@ func (r *EmailRepository) Create(ctx context.Context, e *domain.EmailHistory) er
 	return err
 }
 
+// UpdateStatus records the outcome of a send. A sent email marks the recipient's newest lead
+// as contacted.
 func (r *EmailRepository) UpdateStatus(ctx context.Context, id int64, status domain.EmailStatus, errorMsg string) error {
 	cid, err := tenant.From(ctx)
 	if err != nil {
@@ -74,8 +78,17 @@ func (r *EmailRepository) UpdateStatus(ctx context.Context, id int64, status dom
 	query += ` AND company_id = $` + strconv.Itoa(len(args)+1)
 	args = append(args, cid)
 
-	_, err = r.pool.Exec(ctx, query, args...)
-	return err
+	query += ` RETURNING to_email`
+
+	var to string
+	err = r.pool.QueryRow(ctx, query, args...).Scan(&to)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil || status != domain.EmailSent {
+		return err
+	}
+	return touchEmailLead(ctx, r.pool, cid, to)
 }
 
 func (r *EmailRepository) GetByID(ctx context.Context, id int64) (*domain.EmailHistory, error) {

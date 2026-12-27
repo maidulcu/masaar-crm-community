@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
+### Last contact and response time are now recorded
+
+Migration 0089 (adds `leads.first_contacted_at` and fills it and `last_contacted_at` from recorded history).
+
+- **`last_contacted_at` on leads works.** It was in the API but nothing ever set it. It now moves when a user sends a WhatsApp message or an email to the person, completes a call or meeting task on the lead or contact, or completes a viewing. Inbound messages, out-of-hours auto-replies and broadcasts do not count.
+- **Average response time measures the first contact.** The agent performance report read `last_contacted_at`; it now uses the first contact, so later follow-ups do not make an agent look slower. Reports for past periods may show a response time where they showed none before.
+
 ### Phone sign-in only when SMS is set up
 - The **SMS** option on `/login` is hidden unless `NEXT_PUBLIC_SMS_LOGIN_ENABLED=true` (set it together with `SMSCOUNTRY_ENABLED=true` on the API). Before, it was always shown, and on instances without an SMS provider the code never arrived.
 

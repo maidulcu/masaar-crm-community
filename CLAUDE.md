@@ -15,7 +15,7 @@ Masaar CRM, community edition: a multi-company real-estate CRM for the UAE. Go A
 | `internal/tenant/` | `tenant.From(ctx)` / `tenant.With(ctx, id)`: the company of the request |
 | `internal/webhook/` | Outbound webhooks (`lead.*` events, Standard Webhooks signatures) |
 | `internal/partner/`, `handler/partner.go`, `handler/oauth.go` | Partner API (`/partner/v1`): OAuth client credentials, company/user/seat provisioning, login links. Partner methods in `repo/partner.go` filter by `external_source` (the partner), not `tenant.From` |
-| `migrations/` | goose SQL, `NNNN_name.sql`, next number = highest + 1, also above any open PR's migrations (`gh pr list`); goose refuses duplicate numbers. 0035 and 0041 are unused |
+| `migrations/` | goose SQL, `NNNN_name.sql`, next number = highest + 1, also above any open PR's migrations (`gh pr list`); goose refuses duplicate numbers. 0035, 0041 and 0088 are unused |
 | `web/app/`, `web/lib/api.ts` | Next.js pages; API client (56 KB — grep it) |
 
 Stubs in this edition (return 402/503, don't build on them): `internal/ai`, `internal/pdf`, `internal/billing/stripe.go`, `handler/ai.go`. Market data (`internal/bos24`, `handler/property.go`) is a real client for the waqov data API; off (503) without `BOS24_API_TOKEN`.

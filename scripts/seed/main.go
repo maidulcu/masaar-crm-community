@@ -192,8 +192,8 @@ func main() {
 		leadIDs[i] = l.ID
 		lastContact := l.LastContact.Truncate(time.Second)
 		exec(ctx, pool, `
-			INSERT INTO leads (id,contact_id,stage,source,deal_value,currency,notes,assigned_to,lead_score,last_contacted_at,company_id)
-			VALUES ($1,$2,$3,$4,$5,'AED',$6,$7,$8,$9,$10)
+			INSERT INTO leads (id,contact_id,stage,source,deal_value,currency,notes,assigned_to,lead_score,first_contacted_at,last_contacted_at,company_id)
+			VALUES ($1,$2,$3,$4,$5,'AED',$6,$7,$8,$9,$9,$10)
 			ON CONFLICT (id) DO NOTHING
 		`, l.ID, l.ContactID, l.Stage, l.Source, l.Value, l.Notes, l.Assigned, l.LeadScore, lastContact, companyID)
 		logged("Lead", fmt.Sprintf("%s → %s (AED %.0f)", l.Stage, l.Source, l.Value))
