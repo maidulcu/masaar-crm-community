@@ -2,6 +2,9 @@ module github.com/maidulcu/masaar-crm
 
 go 1.26.12
 
+// npm packages may contain Go code (Next.js does); it is not part of this module.
+ignore ./web/node_modules
+
 require (
 	github.com/go-redis/redismock/v9 v9.2.0
 	github.com/gofiber/contrib/jwt v1.1.2
