@@ -95,7 +95,7 @@ func (r *PerformanceRepo) GetAgentKPIs(ctx context.Context, agentID uuid.UUID, f
 		created_leads AS (
 			SELECT
 				COUNT(*) AS assigned,
-				COALESCE(AVG(EXTRACT(EPOCH FROM (last_contacted_at - created_at)) / 3600) FILTER (WHERE last_contacted_at IS NOT NULL), 0) AS avg_resp
+				COALESCE(AVG(EXTRACT(EPOCH FROM (first_contacted_at - created_at)) / 3600) FILTER (WHERE first_contacted_at IS NOT NULL), 0) AS avg_resp
 			FROM leads
 			WHERE assigned_to = $1 AND company_id = $4 AND created_at BETWEEN $2 AND $3 AND deleted_at IS NULL
 		),
@@ -196,8 +196,8 @@ func (r *PerformanceRepo) GetLeaderboard(ctx context.Context, companyID uuid.UUI
 			       COUNT(*) AS assigned,
 			       COUNT(*) FILTER (WHERE stage='won') AS converted,
 			       COALESCE(AVG(
-			         EXTRACT(EPOCH FROM (last_contacted_at - created_at)) / 3600
-			       ) FILTER (WHERE last_contacted_at IS NOT NULL), 0) AS avg_resp
+			         EXTRACT(EPOCH FROM (first_contacted_at - created_at)) / 3600
+			       ) FILTER (WHERE first_contacted_at IS NOT NULL), 0) AS avg_resp
 			FROM leads
 			WHERE assigned_to = ANY($1::uuid[]) AND created_at BETWEEN $2 AND $3 AND deleted_at IS NULL
 			GROUP BY assigned_to

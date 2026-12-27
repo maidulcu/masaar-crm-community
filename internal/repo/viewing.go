@@ -2,10 +2,12 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/maidulcu/masaar-crm/internal/domain"
 	"github.com/maidulcu/masaar-crm/internal/tenant"
@@ -235,6 +237,7 @@ func (r *ViewingRepo) Update(ctx context.Context, v *domain.Viewing) error {
 }
 
 // UpdateStatus changes the viewing status (confirm, check-in, complete, cancel, no-show).
+// A completed viewing marks its lead as contacted.
 func (r *ViewingRepo) UpdateStatus(ctx context.Context, id uuid.UUID, status domain.ViewingStatus) error {
 	cid, err := tenant.From(ctx)
 	if err != nil {
@@ -249,8 +252,21 @@ func (r *ViewingRepo) UpdateStatus(ctx context.Context, id uuid.UUID, status dom
 	default:
 		q = `UPDATE viewings SET status=$1, updated_at=NOW() WHERE id=$2 AND company_id=$3`
 	}
-	_, err = r.db.Exec(ctx, q, status, id, cid)
-	return err
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var contactID uuid.UUID
+		var leadID *uuid.UUID
+		err := tx.QueryRow(ctx, q+` RETURNING contact_id, lead_id`, status, id, cid).Scan(&contactID, &leadID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // no such viewing in this company: nothing to do
+		}
+		if err != nil || status != domain.ViewingCompleted {
+			return err
+		}
+		if leadID != nil {
+			return touchLead(ctx, tx, cid, *leadID)
+		}
+		return touchContactLead(ctx, tx, cid, contactID)
+	})
 }
 
 // Delete hard-deletes a viewing.

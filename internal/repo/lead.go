@@ -378,19 +378,6 @@ func (r *LeadRepo) RecentDuplicate(ctx context.Context, contactID uuid.UUID, sou
 	return l, nil
 }
 
-// TouchLastContacted updates last_contacted_at to now.
-func (r *LeadRepo) TouchLastContacted(ctx context.Context, id uuid.UUID) error {
-	cid, err := tenant.From(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = r.db.Exec(ctx,
-		`UPDATE leads SET last_contacted_at=NOW(), updated_at=NOW() WHERE id=$1 AND company_id=$2 AND deleted_at IS NULL`,
-		id, cid,
-	)
-	return err
-}
-
 func (r *LeadRepo) UpdateScore(ctx context.Context, id uuid.UUID, score int) error {
 	cid, err := tenant.From(ctx)
 	if err != nil {

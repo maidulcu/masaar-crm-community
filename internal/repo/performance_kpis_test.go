@@ -28,7 +28,7 @@ func TestGetAgentKPIsMatchesSeparateQueries(t *testing.T) {
 	ct := e.contact(t, e.a, testPhone("97150"))
 	mkLead := func(stage string, assigned uuid.UUID, created time.Time, contacted *time.Time, deleted *time.Time) uuid.UUID {
 		id := uuid.New()
-		must(t, e.pool, `INSERT INTO leads (id, company_id, contact_id, stage, source, assigned_to, created_at, updated_at, last_contacted_at, deleted_at)
+		must(t, e.pool, `INSERT INTO leads (id, company_id, contact_id, stage, source, assigned_to, created_at, updated_at, first_contacted_at, deleted_at)
 			VALUES ($1,$2,$3,$4,'web',$5,$6,$6,$7,$8)`, id, e.a.id, ct.ID, stage, assigned, created, contacted, deleted)
 		return id
 	}
@@ -80,7 +80,7 @@ func TestGetAgentKPIsMatchesSeparateQueries(t *testing.T) {
 	q(`SELECT COUNT(*) FROM listings WHERE created_by=$1 AND company_id=$4 AND created_at BETWEEN $2 AND $3`, &wantListings)
 	q(`SELECT COUNT(*) FROM leads WHERE assigned_to=$1 AND company_id=$4 AND created_at BETWEEN $2 AND $3 AND deleted_at IS NULL`, &wantAssigned)
 	q(`SELECT COUNT(*) FROM leads WHERE assigned_to=$1 AND company_id=$4 AND stage='won' AND updated_at BETWEEN $2 AND $3 AND deleted_at IS NULL`, &wantConverted)
-	q(`SELECT COALESCE(AVG(EXTRACT(EPOCH FROM (last_contacted_at - created_at)) / 3600), 0) FROM leads WHERE assigned_to=$1 AND company_id=$4 AND last_contacted_at IS NOT NULL AND created_at BETWEEN $2 AND $3 AND deleted_at IS NULL`, &wantAvg)
+	q(`SELECT COALESCE(AVG(EXTRACT(EPOCH FROM (first_contacted_at - created_at)) / 3600), 0) FROM leads WHERE assigned_to=$1 AND company_id=$4 AND first_contacted_at IS NOT NULL AND created_at BETWEEN $2 AND $3 AND deleted_at IS NULL`, &wantAvg)
 
 	// Sanity: the fixture really produces non-trivial numbers.
 	if wantDeals != 2 || wantListings != 2 || wantAssigned != 4 || wantConverted != 2 || math.Abs(wantAvg-4) > 1e-9 {
