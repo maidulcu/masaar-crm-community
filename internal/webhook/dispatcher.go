@@ -90,95 +90,139 @@ type Payload struct {
 }
 
 const (
-	// dispatchWorkers bounds how many events are delivered at once. Each delivery can retry
-	// for several seconds, so an unbounded goroutine per event let a burst of lead changes
-	// (an import, a flood on the public intake endpoint) exhaust memory and sockets.
-	dispatchWorkers = 8
-	// dispatchQueueSize is how many events may wait for a worker. Beyond it new events are
-	// dropped (and logged): webhooks are best effort and must never block the request path.
-	dispatchQueueSize = 1024
-	// eventTimeout bounds delivery of one event to all of its subscribers, retries included.
-	eventTimeout = 60 * time.Second
+	// maxInFlight bounds how many deliveries this process sends at once.
+	maxInFlight = 8
+	// pollInterval is how soon a delivery queued by another replica, or a due retry, is noticed.
+	// Events queued by this process are sent at once.
+	pollInterval = 5 * time.Second
+	// requestTimeout bounds one attempt; the lease must outlast it comfortably.
+	requestTimeout = 10 * time.Second
+	deliveryLease  = 2 * time.Minute
+	// storeTimeout bounds one queue query, so a slow database cannot hold up a request.
+	storeTimeout = 5 * time.Second
 )
 
-// SubscriptionStore is the part of the webhook repository the dispatcher uses.
-type SubscriptionStore interface {
-	ListActiveForEvent(ctx context.Context, companyID uuid.UUID, event string) ([]repo.WebhookSubscription, error)
-	RecordDelivery(ctx context.Context, subscriptionID uuid.UUID, event string, payload []byte, statusCode int, success bool)
+// retryDelays is the wait after each failed attempt: 8 attempts over about 21 hours. A receiver
+// that is down for a night still gets its events.
+var retryDelays = []time.Duration{
+	5 * time.Second, time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 6 * time.Hour, 12 * time.Hour,
 }
 
-type job struct {
-	companyID uuid.UUID
-	event     string
-	msgID     string // webhook-id: one per event, the same on every retry and subscriber
-	body      []byte
+// Store is the delivery queue, kept in the database by repo.WebhookRepo.
+type Store interface {
+	Enqueue(ctx context.Context, companyID uuid.UUID, event, messageID string, payload []byte) (int, error)
+	EnqueueOne(ctx context.Context, subscriptionID uuid.UUID, event, messageID string, payload []byte) error
+	ClaimDeliveries(ctx context.Context, limit int, lease time.Duration) ([]repo.WebhookDelivery, error)
+	FinishDelivery(ctx context.Context, id uuid.UUID, attempt int, res repo.WebhookResult) error
 }
 
-// Dispatcher fires outbound webhooks for CRM events through a fixed pool of workers.
+// Dispatcher queues outbound webhooks for CRM events and sends them. The queue is in the
+// database: a restart loses nothing, and several replicas share the work. Delivery is at least
+// once (a sender that dies after sending is repeated), so receivers skip repeated webhook-ids.
 type Dispatcher struct {
-	repo   SubscriptionStore
+	store  Store
 	client *http.Client
+	poll   time.Duration
 
-	mu     sync.RWMutex // guards closed and sends on queue
-	closed bool
-	queue  chan job
-	wg     sync.WaitGroup
+	wake  chan struct{} // something may be due
+	slots chan struct{} // one token per delivery in flight
+
+	stopOnce sync.Once
+	stop     chan struct{}
+	wg       sync.WaitGroup
 }
 
-func NewDispatcher(store SubscriptionStore) *Dispatcher {
-	client := safehttp.NewClient(10 * time.Second) // refuses internal addresses (SSRF)
+// NewDispatcher returns a dispatcher that queues events. Call Start to also send them.
+func NewDispatcher(store Store) *Dispatcher {
+	client := safehttp.NewClient(requestTimeout) // refuses internal addresses (SSRF)
 	// A delivery goes to the registered URL only: a redirect would resend the signed payload to
 	// another host. The 3xx is recorded as a failed delivery, so the owner sees it and fixes the URL.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	d := &Dispatcher{
-		repo:   store,
+	return &Dispatcher{
+		store:  store,
 		client: client,
-		queue:  make(chan job, dispatchQueueSize),
+		poll:   pollInterval,
+		wake:   make(chan struct{}, 1),
+		slots:  make(chan struct{}, maxInFlight),
+		stop:   make(chan struct{}),
 	}
-	d.wg.Add(dispatchWorkers)
-	for i := 0; i < dispatchWorkers; i++ {
-		go d.worker()
-	}
-	return d
 }
 
-// Dispatch queues webhooks for the given event and returns immediately.
-// companyID scopes which subscriptions to notify.
-// data is JSON-serialisable and becomes the "data" field in the payload; it is serialised
-// here, so later changes to the caller's value cannot leak into (or race with) the delivery.
+// Dispatch queues event for the company's subscriptions. It never fails the caller: a problem
+// is logged. data is JSON-serialisable and becomes the "data" field in the payload.
 func (d *Dispatcher) Dispatch(companyID uuid.UUID, event string, data interface{}) {
-	body, err := json.Marshal(Payload{
+	msgID, body, err := envelope(event, data)
+	if err != nil {
+		log.Printf("webhook dispatcher: marshal payload: %v", err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	n, err := d.store.Enqueue(ctx, companyID, event, msgID, body)
+	if err != nil {
+		log.Printf("webhook dispatcher: queue %s: %v", event, err)
+		return
+	}
+	if n > 0 {
+		d.signal()
+	}
+}
+
+// DispatchTo queues event for one subscription of the caller's company, whatever events it
+// listens for. It returns pgx.ErrNoRows when there is no such subscription.
+func (d *Dispatcher) DispatchTo(ctx context.Context, subscriptionID uuid.UUID, event string, data interface{}) error {
+	msgID, body, err := envelope(event, data)
+	if err != nil {
+		return err
+	}
+	if err := d.store.EnqueueOne(ctx, subscriptionID, event, msgID, body); err != nil {
+		return err
+	}
+	d.signal()
+	return nil
+}
+
+func envelope(event string, data interface{}) (msgID string, body []byte, err error) {
+	body, err = json.Marshal(Payload{
 		Type:      event,
 		Event:     event,
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 		Data:      data,
 	})
-	if err != nil {
-		log.Printf("webhook dispatcher: marshal payload: %v", err)
-		return
-	}
+	return "msg_" + uuid.NewString(), body, err
+}
 
-	d.mu.RLock()
-	defer d.mu.RUnlock()
-	if d.closed {
-		return
-	}
+// signal wakes the sender without blocking; one pending wake-up is enough.
+func (d *Dispatcher) signal() {
 	select {
-	case d.queue <- job{companyID: companyID, event: event, msgID: "msg_" + uuid.NewString(), body: body}:
+	case d.wake <- struct{}{}:
 	default:
-		log.Printf("webhook dispatcher: queue full, dropping %s event", event)
 	}
 }
 
-// Shutdown stops accepting events, lets queued ones finish and waits up to timeout.
-func (d *Dispatcher) Shutdown(timeout time.Duration) {
-	d.mu.Lock()
-	if !d.closed {
-		d.closed = true
-		close(d.queue)
-	}
-	d.mu.Unlock()
+// Start sends queued deliveries until Shutdown.
+func (d *Dispatcher) Start() {
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		tick := time.NewTicker(d.poll)
+		defer tick.Stop()
+		for {
+			d.sendDue()
+			select {
+			case <-d.stop:
+				return
+			case <-d.wake:
+			case <-tick.C:
+			}
+		}
+	}()
+}
 
+// Shutdown stops claiming deliveries and waits up to timeout for those in flight. Whatever is
+// still queued is sent after the next start.
+func (d *Dispatcher) Shutdown(timeout time.Duration) {
+	d.stopOnce.Do(func() { close(d.stop) })
 	done := make(chan struct{})
 	go func() { d.wg.Wait(); close(done) }()
 	select {
@@ -188,96 +232,99 @@ func (d *Dispatcher) Shutdown(timeout time.Duration) {
 	}
 }
 
-func (d *Dispatcher) worker() {
-	defer d.wg.Done()
-	for j := range d.queue {
-		d.dispatch(j)
+// sendDue claims as many due deliveries as there are free slots and sends them in the
+// background. Each one that finishes wakes the sender to claim the next.
+func (d *Dispatcher) sendDue() {
+	select {
+	case <-d.stop:
+		return
+	default:
 	}
-}
-
-func (d *Dispatcher) dispatch(j job) {
-	// The timeout allows for 3 attempts with backoff (1s, 4s) per subscriber plus request overhead.
-	ctx, cancel := context.WithTimeout(context.Background(), eventTimeout)
-	defer cancel()
-
-	subs, err := d.repo.ListActiveForEvent(ctx, j.companyID, j.event)
-	if err != nil {
-		log.Printf("webhook dispatcher: list subscriptions: %v", err)
+	free := cap(d.slots) - len(d.slots) // only this goroutine takes slots, so this can only grow
+	if free == 0 {
 		return
 	}
-	for _, sub := range subs {
-		d.send(ctx, sub, j)
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	due, err := d.store.ClaimDeliveries(ctx, free, deliveryLease)
+	if err != nil {
+		log.Printf("webhook dispatcher: claim deliveries: %v", err)
+		return
+	}
+	for _, dl := range due {
+		d.slots <- struct{}{}
+		d.wg.Add(1)
+		go func(dl repo.WebhookDelivery) {
+			defer d.wg.Done()
+			d.deliver(dl)
+			<-d.slots
+			d.signal()
+		}(dl)
 	}
 }
 
-// send delivers a signed webhook to a single subscription with up to 3 retries.
-func (d *Dispatcher) send(ctx context.Context, sub repo.WebhookSubscription, j job) {
-	event, body := j.event, j.body
-	sig := sign(body, sub.Secret)
-	key := signingKey(sub.Secret)
-
-	var (
-		statusCode int
-		success    bool
-	)
-
-	for attempt := 1; attempt <= 3; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, sub.URL, bytes.NewReader(body))
-		if err != nil {
-			log.Printf("webhook [%s] %s: create request: %v", sub.Name, event, err)
-			break
-		}
-
-		// Standard Webhooks (https://www.standardwebhooks.com): the timestamp is the attempt's,
-		// so a receiver's replay window also accepts retries.
-		ts := strconv.FormatInt(time.Now().Unix(), 10)
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("webhook-id", j.msgID)
-		req.Header.Set("webhook-timestamp", ts)
-		req.Header.Set("webhook-signature", SignStandard(key, j.msgID, ts, body))
-		// Masaar's original headers, kept for receivers that verify them.
-		req.Header.Set("X-Masaar-Signature", "sha256="+sig)
-		req.Header.Set("X-Masaar-Event", event)
-		req.Header.Set("X-Masaar-Delivery", j.msgID)
-		req.Header.Set("User-Agent", "Masaar-CRM-Webhooks/1.0")
-
-		resp, err := d.client.Do(req)
-		if err != nil {
-			log.Printf("webhook [%s] %s attempt %d: %v", sub.Name, event, attempt, err)
-		} else {
-			// Drain (a bounded amount) so the connection can be reused.
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-			resp.Body.Close()
-
-			statusCode = resp.StatusCode
-			success = resp.StatusCode >= 200 && resp.StatusCode < 300
-			if success {
-				break
-			}
-			log.Printf("webhook [%s] %s attempt %d: got HTTP %d", sub.Name, event, attempt, statusCode)
-			if statusCode >= 300 && statusCode < 400 {
-				break // redirects are not followed, so a retry would get the same answer
-			}
-		}
-
-		if attempt < 3 && !sleepCtx(ctx, time.Duration(attempt*attempt)*time.Second) { // 1s, 4s
-			break
+// deliver makes one attempt and records its outcome.
+func (d *Dispatcher) deliver(dl repo.WebhookDelivery) {
+	res, permanent := d.send(dl)
+	if !res.Success {
+		log.Printf("webhook [%s] %s attempt %d: %s", dl.SubName, dl.Event, dl.Attempt, res.Error)
+		if !permanent && dl.Attempt <= len(retryDelays) {
+			at := time.Now().Add(retryDelays[dl.Attempt-1])
+			res.RetryAt = &at
 		}
 	}
-
-	d.repo.RecordDelivery(context.Background(), sub.ID, event, body, statusCode, success)
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	if err := d.store.FinishDelivery(ctx, dl.ID, dl.Attempt, res); err != nil {
+		log.Printf("webhook dispatcher: record delivery %s: %v", dl.ID, err) // retried when the lease ends
+	}
 }
 
-// sleepCtx waits for d or until ctx is done; it reports whether the full wait elapsed.
-func sleepCtx(ctx context.Context, d time.Duration) bool {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-t.C:
-		return true
-	case <-ctx.Done():
-		return false
+// send posts a signed webhook once. permanent reports a failure that a retry cannot fix.
+func (d *Dispatcher) send(dl repo.WebhookDelivery) (res repo.WebhookResult, permanent bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dl.URL, bytes.NewReader(dl.Payload))
+	if err != nil {
+		return repo.WebhookResult{Error: truncate(err.Error())}, true
 	}
+
+	// Standard Webhooks (https://www.standardwebhooks.com): the timestamp is the attempt's,
+	// so a receiver's replay window also accepts retries.
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("webhook-id", dl.MessageID)
+	req.Header.Set("webhook-timestamp", ts)
+	req.Header.Set("webhook-signature", SignStandard(signingKey(dl.Secret), dl.MessageID, ts, dl.Payload))
+	// Masaar's original headers, kept for receivers that verify them.
+	req.Header.Set("X-Masaar-Signature", "sha256="+sign(dl.Payload, dl.Secret))
+	req.Header.Set("X-Masaar-Event", dl.Event)
+	req.Header.Set("X-Masaar-Delivery", dl.MessageID)
+	req.Header.Set("User-Agent", "Masaar-CRM-Webhooks/1.0")
+
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return repo.WebhookResult{Error: truncate(err.Error())}, false
+	}
+	// Drain (a bounded amount) so the connection can be reused.
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	resp.Body.Close()
+
+	res.StatusCode = resp.StatusCode
+	res.Success = resp.StatusCode >= 200 && resp.StatusCode < 300
+	if !res.Success {
+		res.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
+	}
+	// Redirects are not followed, so a retry would get the same answer.
+	return res, resp.StatusCode >= 300 && resp.StatusCode < 400
+}
+
+// truncate keeps a stored error message short and valid UTF-8.
+func truncate(s string) string {
+	if len(s) > 500 {
+		s = s[:500]
+	}
+	return strings.ToValidUTF8(s, "")
 }
 
 // sign computes the legacy X-Masaar-Signature value: hex HMAC-SHA256 of body, keyed with the

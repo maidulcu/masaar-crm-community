@@ -15,36 +15,87 @@ import (
 	"github.com/maidulcu/masaar-crm/internal/repo"
 )
 
-type fakeStore struct {
-	url string
+// memStore is an in-memory queue whose subscriptions all point at url. Unlike the real one it
+// lets every delivery run at once, so tests can reach the dispatcher's own limit.
+type memStore struct {
+	url, secret string
+	retryNow    bool // a retry is due at once instead of at RetryAt
 
-	mu         sync.Mutex
-	deliveries int
-	lastStatus int
+	mu    sync.Mutex
+	queue []repo.WebhookDelivery
+	busy  map[uuid.UUID]repo.WebhookDelivery
+	done  []repo.WebhookResult
 }
 
-func (f *fakeStore) ListActiveForEvent(_ context.Context, companyID uuid.UUID, _ string) ([]repo.WebhookSubscription, error) {
-	return []repo.WebhookSubscription{{ID: uuid.New(), CompanyID: companyID, Name: "t", URL: f.url, Secret: "s3cret"}}, nil
+func (m *memStore) Enqueue(_ context.Context, _ uuid.UUID, event, msgID string, payload []byte) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	secret := m.secret
+	if secret == "" {
+		secret = "s3cret"
+	}
+	m.queue = append(m.queue, repo.WebhookDelivery{ID: uuid.New(), Event: event, MessageID: msgID, Payload: payload, SubName: "t", URL: m.url, Secret: secret})
+	return 1, nil
 }
 
-func (f *fakeStore) RecordDelivery(_ context.Context, _ uuid.UUID, _ string, _ []byte, status int, _ bool) {
-	f.mu.Lock()
-	f.deliveries++
-	f.lastStatus = status
-	f.mu.Unlock()
+func (m *memStore) EnqueueOne(ctx context.Context, id uuid.UUID, event, msgID string, payload []byte) error {
+	_, err := m.Enqueue(ctx, id, event, msgID, payload)
+	return err
 }
 
-func (f *fakeStore) count() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.deliveries
+func (m *memStore) ClaimDeliveries(_ context.Context, limit int, _ time.Duration) ([]repo.WebhookDelivery, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := min(limit, len(m.queue))
+	out := append([]repo.WebhookDelivery(nil), m.queue[:n]...)
+	m.queue = m.queue[n:]
+	if m.busy == nil {
+		m.busy = map[uuid.UUID]repo.WebhookDelivery{}
+	}
+	for i := range out {
+		out[i].Attempt++
+		m.busy[out[i].ID] = out[i]
+	}
+	return out, nil
 }
 
-// The SSRF-safe client refuses loopback, so tests talk to httptest servers with a plain client.
-func newTestDispatcher(store SubscriptionStore) *Dispatcher {
+func (m *memStore) FinishDelivery(_ context.Context, id uuid.UUID, _ int, res repo.WebhookResult) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if res.RetryAt != nil && m.retryNow {
+		m.queue = append(m.queue, m.busy[id])
+	}
+	delete(m.busy, id)
+	m.done = append(m.done, res)
+	return nil
+}
+
+func (m *memStore) results() []repo.WebhookResult {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]repo.WebhookResult(nil), m.done...)
+}
+
+// newTestDispatcher returns a started dispatcher. The SSRF-safe client refuses loopback, so
+// tests talk to httptest servers with a plain transport and the production redirect policy.
+func newTestDispatcher(store Store) *Dispatcher {
 	d := NewDispatcher(store)
-	d.client = &http.Client{Timeout: 5 * time.Second}
+	plain := *d.client
+	plain.Transport = http.DefaultTransport
+	d.client = &plain
+	d.poll = 20 * time.Millisecond
+	d.Start()
 	return d
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatal("timed out waiting for webhook deliveries")
 }
 
 func TestDispatchDeliversSignedPayload(t *testing.T) {
@@ -55,26 +106,22 @@ func TestDispatchDeliversSignedPayload(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	store := &fakeStore{url: srv.URL}
+	store := &memStore{url: srv.URL}
 	d := newTestDispatcher(store)
 	d.Dispatch(uuid.New(), EventLeadCreated, map[string]string{"id": "1"})
-
-	select {
-	case r := <-got:
-		if r.Header.Get("X-Masaar-Event") != EventLeadCreated || !strings.HasPrefix(r.Header.Get("X-Masaar-Signature"), "sha256=") {
-			t.Fatalf("headers = %v", r.Header)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("webhook was not delivered")
-	}
+	waitFor(t, func() bool { return len(store.results()) == 1 })
 	d.Shutdown(3 * time.Second)
-	if store.count() != 1 || store.lastStatus != 204 {
-		t.Fatalf("recorded %d deliveries, status %d; want 1 / 204", store.count(), store.lastStatus)
+
+	r := <-got
+	if r.Header.Get("X-Masaar-Event") != EventLeadCreated || !strings.HasPrefix(r.Header.Get("X-Masaar-Signature"), "sha256=") {
+		t.Fatalf("headers = %v", r.Header)
+	}
+	if res := store.results()[0]; !res.Success || res.StatusCode != 204 || res.RetryAt != nil {
+		t.Fatalf("result = %+v", res)
 	}
 }
 
-// A burst of events must neither start a goroutine per event nor block the caller: at most
-// dispatchWorkers deliveries run at once and the overflow beyond the queue is dropped.
+// A burst of events is sent at most maxInFlight at a time, and all of it is sent.
 func TestDispatchIsBounded(t *testing.T) {
 	release := make(chan struct{})
 	var inFlight, peak atomic.Int32
@@ -92,43 +139,43 @@ func TestDispatchIsBounded(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d := newTestDispatcher(&fakeStore{url: srv.URL})
-	company := uuid.New()
-
-	start := time.Now()
-	const burst = dispatchQueueSize + dispatchWorkers + 500
+	store := &memStore{url: srv.URL}
+	d := newTestDispatcher(store)
+	const burst = 300
 	for i := 0; i < burst; i++ {
-		d.Dispatch(company, EventLeadCreated, i)
+		d.Dispatch(uuid.New(), EventLeadCreated, i)
 	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("Dispatch blocked the caller for %v", elapsed)
-	}
-
-	// let the workers saturate, then check the ceiling
-	deadline := time.Now().Add(3 * time.Second)
-	for inFlight.Load() < dispatchWorkers && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitFor(t, func() bool { return inFlight.Load() == maxInFlight })
 	time.Sleep(100 * time.Millisecond)
-	if p := peak.Load(); p > dispatchWorkers {
-		t.Fatalf("%d concurrent deliveries, limit is %d", p, dispatchWorkers)
+	if p := peak.Load(); p != maxInFlight {
+		t.Fatalf("%d concurrent deliveries, limit is %d", p, maxInFlight)
 	}
 	close(release)
-	d.Shutdown(30 * time.Second)
+	waitFor(t, func() bool { return len(store.results()) == burst })
+	d.Shutdown(10 * time.Second)
+	if p := peak.Load(); p > maxInFlight {
+		t.Fatalf("%d concurrent deliveries, limit is %d", p, maxInFlight)
+	}
 }
 
-func TestDispatchAfterShutdownIsIgnored(t *testing.T) {
-	d := newTestDispatcher(&fakeStore{url: "http://127.0.0.1:1"})
+// After Shutdown events are still queued, for the next start, but nothing is sent.
+func TestDispatchAfterShutdownOnlyQueues(t *testing.T) {
+	store := &memStore{url: "http://127.0.0.1:1"}
+	d := newTestDispatcher(store)
 	d.Shutdown(time.Second)
-	d.Dispatch(uuid.New(), EventLeadCreated, nil) // must not panic on the closed queue
-	d.Shutdown(time.Second)                       // idempotent
+	d.Dispatch(uuid.New(), EventLeadCreated, nil)
+	d.Shutdown(time.Second) // idempotent
+	time.Sleep(60 * time.Millisecond)
+	if len(store.queue) != 1 || len(store.results()) != 0 {
+		t.Fatalf("queued %d, sent %d; want 1 and 0", len(store.queue), len(store.results()))
+	}
 }
 
 // A delivery must not follow a redirect: that would resend the signed payload to another host.
 func TestDispatchDoesNotFollowRedirects(t *testing.T) {
-	var elsewhere int32
+	var elsewhere atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&elsewhere, 1)
+		elsewhere.Add(1)
 		w.WriteHeader(204)
 	}))
 	defer target.Close()
@@ -137,18 +184,46 @@ func TestDispatchDoesNotFollowRedirects(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	store := &fakeStore{url: srv.URL}
-	d := NewDispatcher(store)
-	plain := *d.client                      // the production redirect policy...
-	plain.Transport = http.DefaultTransport // ...without the SSRF guard, which refuses httptest's loopback
-	d.client = &plain
+	store := &memStore{url: srv.URL}
+	d := newTestDispatcher(store)
 	d.Dispatch(uuid.New(), EventLeadCreated, map[string]string{"id": "1"})
+	waitFor(t, func() bool { return len(store.results()) == 1 })
 	d.Shutdown(3 * time.Second)
 
-	if n := atomic.LoadInt32(&elsewhere); n != 0 {
+	if n := elsewhere.Load(); n != 0 {
 		t.Errorf("payload delivered to the redirect target %d times", n)
 	}
-	if store.count() != 1 || store.lastStatus != http.StatusTemporaryRedirect {
-		t.Errorf("recorded %d deliveries, status %d; want 1 / 307 (a failed delivery)", store.count(), store.lastStatus)
+	if res := store.results()[0]; res.Success || res.StatusCode != http.StatusTemporaryRedirect || res.RetryAt != nil {
+		t.Errorf("result = %+v; want a failed 307 that is not retried", res)
+	}
+}
+
+// A failing receiver is tried 8 times with growing waits, then given up on.
+func TestDispatchRetriesThenGivesUp(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) }))
+	defer srv.Close()
+	store := &memStore{url: srv.URL, retryNow: true}
+	d := newTestDispatcher(store)
+	start := time.Now()
+	d.Dispatch(uuid.New(), EventLeadCreated, nil)
+	waitFor(t, func() bool { return len(store.results()) == len(retryDelays)+1 })
+	d.Shutdown(3 * time.Second)
+
+	for i, res := range store.results() {
+		if res.Success || res.StatusCode != 500 || res.Error != "HTTP 500" {
+			t.Fatalf("attempt %d = %+v", i+1, res)
+		}
+		if i == len(retryDelays) {
+			if res.RetryAt != nil {
+				t.Errorf("attempt %d is still retried", i+1)
+			}
+			continue
+		}
+		if res.RetryAt == nil {
+			t.Fatalf("attempt %d is not retried", i+1)
+		}
+		if wait := res.RetryAt.Sub(start); wait < retryDelays[i] || wait > retryDelays[i]+10*time.Second {
+			t.Errorf("attempt %d retried after %v, want %v", i+1, wait, retryDelays[i])
+		}
 	}
 }

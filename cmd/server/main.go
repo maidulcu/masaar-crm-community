@@ -147,7 +147,8 @@ func main() {
 	// ── Services / clients ───────────────────────────────────────────────────
 	hub := ws.NewHub()
 	dispatcher := webhook.NewDispatcher(webhookRepo)
-	defer dispatcher.Shutdown(10 * time.Second) // let queued webhooks finish on shutdown
+	dispatcher.Start()
+	defer dispatcher.Shutdown(15 * time.Second) // let webhooks being sent finish; queued ones stay in the database
 
 	emailSvc := email.NewService(&email.Config{
 		SMTPHost:         cfg.SMTPHost,
@@ -390,6 +391,7 @@ func main() {
 			jobs.BroadcastSender(broadcastRepo, waJobSenders),
 			jobs.EInvoiceStatus(einvoiceRepo, notifier),
 			jobs.PruneRunLog(jobRepo),
+			jobs.PruneWebhookDeliveries(webhookRepo),
 		)
 		runner.Start(ctx)
 	}

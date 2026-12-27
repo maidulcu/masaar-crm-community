@@ -123,6 +123,26 @@ func PruneRunLog(store runPruner) Job {
 	}
 }
 
+// WebhookLogRetention is how long webhook deliveries, which hold contact details, are kept.
+const WebhookLogRetention = 30 * 24 * time.Hour
+
+type webhookPruner interface {
+	PruneDeliveries(ctx context.Context, before time.Time) (int64, error)
+}
+
+// PruneWebhookDeliveries deletes webhook deliveries older than WebhookLogRetention.
+func PruneWebhookDeliveries(store webhookPruner) Job {
+	return Job{
+		Name:     "webhook_deliveries_prune",
+		Interval: 24 * time.Hour,
+		Lease:    10 * time.Minute,
+		System: func(ctx context.Context) (int, error) {
+			n, err := store.PruneDeliveries(ctx, time.Now().Add(-WebhookLogRetention))
+			return int(n), err
+		},
+	}
+}
+
 func location(tz string) *time.Location {
 	if loc, err := time.LoadLocation(tz); err == nil {
 		return loc

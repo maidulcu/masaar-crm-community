@@ -24425,15 +24425,18 @@
             },
             "description": "OK"
           },
-          "4XX": {
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
                 }
               }
             },
-            "description": "Client error"
+            "description": "Not Found"
           }
         },
         "security": [
@@ -27826,7 +27829,7 @@
   "webhooks": {
     "lead.created": {
       "post": {
-        "description": "A lead was created: in the app, through the API, the lead intake or a portal. Retried up to 3 times (after 1 s and 4 s) until the URL answers 2xx.",
+        "description": "A lead was created: in the app, through the API, the lead intake or a portal. Retried for about 21 hours (8 attempts, further and further apart) until the URL answers 2xx.",
         "operationId": "webhookLeadCreated",
         "parameters": [
           {
@@ -27929,7 +27932,7 @@
     },
     "lead.lost": {
       "post": {
-        "description": "A lead moved to a lost stage (sent after lead.stage_changed). Retried up to 3 times (after 1 s and 4 s) until the URL answers 2xx.",
+        "description": "A lead moved to a lost stage (sent after lead.stage_changed). Retried for about 21 hours (8 attempts, further and further apart) until the URL answers 2xx.",
         "operationId": "webhookLeadLost",
         "parameters": [
           {
@@ -28032,7 +28035,7 @@
     },
     "lead.stage_changed": {
       "post": {
-        "description": "A lead moved to another pipeline stage. Retried up to 3 times (after 1 s and 4 s) until the URL answers 2xx.",
+        "description": "A lead moved to another pipeline stage. Retried for about 21 hours (8 attempts, further and further apart) until the URL answers 2xx.",
         "operationId": "webhookLeadStageChanged",
         "parameters": [
           {
@@ -28135,7 +28138,7 @@
     },
     "lead.won": {
       "post": {
-        "description": "A lead moved to a won stage (sent after lead.stage_changed). Retried up to 3 times (after 1 s and 4 s) until the URL answers 2xx.",
+        "description": "A lead moved to a won stage (sent after lead.stage_changed). Retried for about 21 hours (8 attempts, further and further apart) until the URL answers 2xx.",
         "operationId": "webhookLeadWon",
         "parameters": [
           {
@@ -28238,7 +28241,7 @@
     },
     "webhook.test": {
       "post": {
-        "description": "A test ping from POST /api/v1/settings/webhooks/{id}/test. Retried up to 3 times (after 1 s and 4 s) until the URL answers 2xx.",
+        "description": "A test ping from POST /api/v1/settings/webhooks/{id}/test. Retried for about 21 hours (8 attempts, further and further apart) until the URL answers 2xx.",
         "operationId": "webhookWebhookTest",
         "parameters": [
           {
