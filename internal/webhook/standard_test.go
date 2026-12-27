@@ -1,7 +1,6 @@
 package webhook
 
 import (
-	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -16,8 +15,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/maidulcu/masaar-crm/internal/repo"
 )
 
 // The test vector published with the Standard Webhooks reference libraries.
@@ -64,22 +61,6 @@ func verify(t *testing.T, secret string, h http.Header, body []byte) {
 	t.Fatalf("no valid v1 signature in %q", h.Get("webhook-signature"))
 }
 
-type secretStore struct {
-	url, secret string
-	mu          sync.Mutex
-	done        int
-}
-
-func (s *secretStore) ListActiveForEvent(_ context.Context, co uuid.UUID, _ string) ([]repo.WebhookSubscription, error) {
-	return []repo.WebhookSubscription{{ID: uuid.New(), CompanyID: co, Name: "t", URL: s.url, Secret: s.secret}}, nil
-}
-
-func (s *secretStore) RecordDelivery(context.Context, uuid.UUID, string, []byte, int, bool) {
-	s.mu.Lock()
-	s.done++
-	s.mu.Unlock()
-}
-
 type delivery struct {
 	h    http.Header
 	body []byte
@@ -106,9 +87,10 @@ func TestStandardWebhookDelivery(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusNoContent)
 		}))
-		store := &secretStore{url: srv.URL, secret: secret}
+		store := &memStore{url: srv.URL, secret: secret, retryNow: true}
 		d := newTestDispatcher(store)
 		d.Dispatch(uuid.New(), EventLeadWon, map[string]string{"lead_id": "1"})
+		waitFor(t, func() bool { return len(store.results()) == 2 })
 		d.Shutdown(10 * time.Second)
 		srv.Close()
 

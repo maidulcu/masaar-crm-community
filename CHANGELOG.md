@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
+### Outbound webhooks survive restarts and longer outages
+
+Migration 0090 (adds queue columns to `webhook_deliveries`; past deliveries are not sent again).
+
+- **Events are queued in the database.** They used to wait in memory: a restart lost them, and a burst of more than 1,024 dropped the rest. Several API replicas share the queue.
+- **Retries run for about 21 hours** (8 attempts) instead of about 5 seconds. A subscription's `failure_count` now counts failed attempts since the last success. Receivers should skip a `webhook-id` they have already handled.
+- **One slow receiver no longer delays the others.** Each subscription gets one request at a time.
+- **Subscriptions to `*` receive events.** They were accepted but never matched.
+- **"Test" reaches the webhook you test.** The test event went only to subscriptions listening for `webhook.test`, whichever one was tested. An unknown id now answers `404`.
+- **Deliveries are deleted after 30 days.** Their payloads hold contact names and phone numbers. The first run also deletes older history.
+
 ### Last contact and response time are now recorded
 
 Migration 0089 (adds `leads.first_contacted_at` and fills it and `last_contacted_at` from recorded history).
