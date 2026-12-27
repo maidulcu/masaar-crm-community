@@ -50,7 +50,7 @@ func (r *LeaseRenewalRepo) Get(ctx context.Context, id uuid.UUID) (*domain.Lease
 	var workflow domain.LeaseRenewalWorkflow
 	var termsJSON []byte
 	err = r.conn.QueryRow(ctx, `
-		SELECT id, company_id, lease_id, renewal_date, renewal_status, days_before_expiry, proposed_rent_amount, proposed_terms, tenant_response, tenant_counter_offer, counter_offer_date, created_at, updated_at
+		SELECT id, company_id, lease_id, renewal_date, renewal_status, COALESCE(days_before_expiry, 90), proposed_rent_amount, proposed_terms, COALESCE(tenant_response, 'pending'), tenant_counter_offer, counter_offer_date, created_at, updated_at
 		FROM lease_renewal_workflows
 		WHERE id = $1 AND company_id = $2
 	`, id, cid).Scan(
@@ -73,7 +73,7 @@ func (r *LeaseRenewalRepo) GetByLeaseID(ctx context.Context, leaseID uuid.UUID) 
 	var workflow domain.LeaseRenewalWorkflow
 	var termsJSON []byte
 	err = r.conn.QueryRow(ctx, `
-		SELECT id, company_id, lease_id, renewal_date, renewal_status, days_before_expiry, proposed_rent_amount, proposed_terms, tenant_response, tenant_counter_offer, counter_offer_date, created_at, updated_at
+		SELECT id, company_id, lease_id, renewal_date, renewal_status, COALESCE(days_before_expiry, 90), proposed_rent_amount, proposed_terms, COALESCE(tenant_response, 'pending'), tenant_counter_offer, counter_offer_date, created_at, updated_at
 		FROM lease_renewal_workflows
 		WHERE lease_id = $1 AND company_id = $2
 	`, leaseID, cid).Scan(
@@ -96,7 +96,7 @@ func (r *LeaseRenewalRepo) List(ctx context.Context, companyID uuid.UUID, limit,
 	}
 
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, lease_id, renewal_date, renewal_status, days_before_expiry, proposed_rent_amount, proposed_terms, tenant_response, tenant_counter_offer, counter_offer_date, created_at, updated_at
+		SELECT id, company_id, lease_id, renewal_date, renewal_status, COALESCE(days_before_expiry, 90), proposed_rent_amount, proposed_terms, COALESCE(tenant_response, 'pending'), tenant_counter_offer, counter_offer_date, created_at, updated_at
 		FROM lease_renewal_workflows
 		WHERE company_id = $1
 		ORDER BY renewal_date DESC
@@ -130,7 +130,7 @@ func (r *LeaseRenewalRepo) ListByStatus(ctx context.Context, companyID uuid.UUID
 	}
 
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, lease_id, renewal_date, renewal_status, days_before_expiry, proposed_rent_amount, proposed_terms, tenant_response, tenant_counter_offer, counter_offer_date, created_at, updated_at
+		SELECT id, company_id, lease_id, renewal_date, renewal_status, COALESCE(days_before_expiry, 90), proposed_rent_amount, proposed_terms, COALESCE(tenant_response, 'pending'), tenant_counter_offer, counter_offer_date, created_at, updated_at
 		FROM lease_renewal_workflows
 		WHERE company_id = $1 AND renewal_status = $2
 		ORDER BY renewal_date DESC
@@ -194,7 +194,7 @@ func (r *RenewalTemplateRepo) Create(ctx context.Context, template *domain.Renew
 
 func (r *RenewalTemplateRepo) List(ctx context.Context, companyID uuid.UUID) ([]domain.RenewalCommunicationTemplate, error) {
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, template_name, email_subject, email_body, whatsapp_message, language, created_at
+		SELECT id, company_id, template_name, COALESCE(email_subject, ''), COALESCE(email_body, ''), COALESCE(whatsapp_message, ''), COALESCE(language, 'en'), created_at
 		FROM renewal_communication_templates
 		WHERE company_id = $1
 		ORDER BY template_name
@@ -222,7 +222,7 @@ func (r *RenewalTemplateRepo) Get(ctx context.Context, id uuid.UUID) (*domain.Re
 	}
 	var t domain.RenewalCommunicationTemplate
 	err = r.conn.QueryRow(ctx, `
-		SELECT id, company_id, template_name, email_subject, email_body, whatsapp_message, language, created_at
+		SELECT id, company_id, template_name, COALESCE(email_subject, ''), COALESCE(email_body, ''), COALESCE(whatsapp_message, ''), COALESCE(language, 'en'), created_at
 		FROM renewal_communication_templates
 		WHERE id = $1 AND company_id = $2
 	`, id, cid).Scan(&t.ID, &t.CompanyID, &t.TemplateName, &t.EmailSubject, &t.EmailBody, &t.WhatsAppMsg, &t.Language, &t.CreatedAt)
@@ -282,7 +282,7 @@ func (r *RenewalCommunicationLogRepo) GetByRenewalID(ctx context.Context, renewa
 		return nil, err
 	}
 	rows, err := r.conn.Query(ctx, `
-		SELECT l.id, l.renewal_id, l.communication_type, l.template_id, l.sent_date, l.delivery_status, l.tenant_response_date, l.response_text, l.created_at
+		SELECT l.id, l.renewal_id, COALESCE(l.communication_type, ''), l.template_id, l.sent_date, COALESCE(l.delivery_status, ''), l.tenant_response_date, COALESCE(l.response_text, ''), l.created_at
 		FROM renewal_communication_log l JOIN lease_renewal_workflows w ON w.id = l.renewal_id
 		WHERE l.renewal_id = $1 AND w.company_id = $2
 		ORDER BY l.created_at DESC

@@ -32,12 +32,12 @@ func (r *LeaseRepo) List(ctx context.Context, companyID uuid.UUID, page, limit i
 
 	const q = `
 		SELECT id, company_id, property_id, tenant_id, template_id, start_date, end_date,
-		       renewal_start_date, renewal_end_date, monthly_rent, currency, security_deposit,
-		       utility_charges, late_fee_percent, payment_frequency, payment_day_of_month,
-		       auto_generate_payments, last_generated_payment_date, notice_period_days,
+		       renewal_start_date, renewal_end_date, monthly_rent, COALESCE(currency, 'AED'), COALESCE(security_deposit, 0),
+		       COALESCE(utility_charges, 0), COALESCE(late_fee_percent, 0), payment_frequency, COALESCE(payment_day_of_month, 0),
+		       COALESCE(auto_generate_payments, TRUE), last_generated_payment_date, COALESCE(notice_period_days, 0),
 		       move_out_date, move_out_inspection_date, COALESCE(lease_document_url,''),
 		       signed_by_landlord_date, signed_by_tenant_date, COALESCE(ejari_number,''), COALESCE(ejari_url,''),
-		       status, COALESCE(termination_reason, ''), termination_date, COALESCE(notes, ''),
+		       COALESCE(status, 'active'), COALESCE(termination_reason, ''), termination_date, COALESCE(notes, ''),
 		       created_at, updated_at, created_by, updated_by
 		FROM leases
 		WHERE company_id = $1
@@ -83,12 +83,12 @@ func (r *LeaseRepo) GetByID(ctx context.Context, id uuid.UUID) (*domain.Lease, e
 	}
 	const q = `
 		SELECT id, company_id, property_id, tenant_id, template_id, start_date, end_date,
-		       renewal_start_date, renewal_end_date, monthly_rent, currency, security_deposit,
-		       utility_charges, late_fee_percent, payment_frequency, payment_day_of_month,
-		       auto_generate_payments, last_generated_payment_date, notice_period_days,
+		       renewal_start_date, renewal_end_date, monthly_rent, COALESCE(currency, 'AED'), COALESCE(security_deposit, 0),
+		       COALESCE(utility_charges, 0), COALESCE(late_fee_percent, 0), payment_frequency, COALESCE(payment_day_of_month, 0),
+		       COALESCE(auto_generate_payments, TRUE), last_generated_payment_date, COALESCE(notice_period_days, 0),
 		       move_out_date, move_out_inspection_date, COALESCE(lease_document_url,''),
 		       signed_by_landlord_date, signed_by_tenant_date, COALESCE(ejari_number,''), COALESCE(ejari_url,''),
-		       status, COALESCE(termination_reason, ''), termination_date, COALESCE(notes, ''),
+		       COALESCE(status, 'active'), COALESCE(termination_reason, ''), termination_date, COALESCE(notes, ''),
 		       created_at, updated_at, created_by, updated_by
 		FROM leases WHERE id = $1 AND company_id = $2
 	`
@@ -127,7 +127,7 @@ func (r *LeaseRepo) HasActiveOverlap(ctx context.Context, propertyID uuid.UUID, 
 	}
 	var clash bool
 	err = r.db.QueryRow(ctx, `
-		SELECT COALESCE((SELECT units_count FROM rental_properties WHERE id = $1 AND company_id = $2), 1) <= 1
+		SELECT COALESCE((SELECT COALESCE(units_count, 1) FROM rental_properties WHERE id = $1 AND company_id = $2), 1) <= 1
 		   AND EXISTS (
 		        SELECT 1 FROM leases
 		        WHERE property_id = $1 AND company_id = $2 AND status = 'active' AND id <> $5
@@ -227,12 +227,12 @@ func (r *LeaseRepo) GetActiveByProperty(ctx context.Context, propertyID uuid.UUI
 	}
 	const q = `
 		SELECT id, company_id, property_id, tenant_id, template_id, start_date, end_date,
-		       renewal_start_date, renewal_end_date, monthly_rent, currency, security_deposit,
-		       utility_charges, late_fee_percent, payment_frequency, payment_day_of_month,
-		       auto_generate_payments, last_generated_payment_date, notice_period_days,
+		       renewal_start_date, renewal_end_date, monthly_rent, COALESCE(currency, 'AED'), COALESCE(security_deposit, 0),
+		       COALESCE(utility_charges, 0), COALESCE(late_fee_percent, 0), payment_frequency, COALESCE(payment_day_of_month, 0),
+		       COALESCE(auto_generate_payments, TRUE), last_generated_payment_date, COALESCE(notice_period_days, 0),
 		       move_out_date, move_out_inspection_date, COALESCE(lease_document_url,''),
 		       signed_by_landlord_date, signed_by_tenant_date, COALESCE(ejari_number,''), COALESCE(ejari_url,''),
-		       status, COALESCE(termination_reason, ''), termination_date, COALESCE(notes, ''),
+		       COALESCE(status, 'active'), COALESCE(termination_reason, ''), termination_date, COALESCE(notes, ''),
 		       created_at, updated_at, created_by, updated_by
 		FROM leases
 		WHERE property_id = $1 AND company_id = $2 AND status = 'active'
@@ -271,12 +271,12 @@ func (r *LeaseRepo) GetByTenant(ctx context.Context, tenantID uuid.UUID) ([]doma
 	}
 	const q = `
 		SELECT id, company_id, property_id, tenant_id, template_id, start_date, end_date,
-		       renewal_start_date, renewal_end_date, monthly_rent, currency, security_deposit,
-		       utility_charges, late_fee_percent, payment_frequency, payment_day_of_month,
-		       auto_generate_payments, last_generated_payment_date, notice_period_days,
+		       renewal_start_date, renewal_end_date, monthly_rent, COALESCE(currency, 'AED'), COALESCE(security_deposit, 0),
+		       COALESCE(utility_charges, 0), COALESCE(late_fee_percent, 0), payment_frequency, COALESCE(payment_day_of_month, 0),
+		       COALESCE(auto_generate_payments, TRUE), last_generated_payment_date, COALESCE(notice_period_days, 0),
 		       move_out_date, move_out_inspection_date, COALESCE(lease_document_url,''),
 		       signed_by_landlord_date, signed_by_tenant_date, COALESCE(ejari_number,''), COALESCE(ejari_url,''),
-		       status, COALESCE(termination_reason, ''), termination_date, COALESCE(notes, ''),
+		       COALESCE(status, 'active'), COALESCE(termination_reason, ''), termination_date, COALESCE(notes, ''),
 		       created_at, updated_at, created_by, updated_by
 		FROM leases
 		WHERE tenant_id = $1 AND company_id = $2

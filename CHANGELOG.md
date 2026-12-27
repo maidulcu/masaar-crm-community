@@ -9,8 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
-### Next.js security update
-- Next.js 16.4.4 → 16.5.3, with `sharp` 0.35.6, `semver` 7.8.6 and `postcss-selector-parser` 6.1.6. Fixes the published moderate advisories for these packages; `npm audit` reports none. No configuration change needed: rebuild the web image to get it.
+### Lists no longer fail on empty fields
+- One record with an empty optional field made its whole list answer `500`: listings, rental properties, tenants, leases, lease templates, renewals, inspections, maintenance tasks, expenses, expense categories, document templates and notifications, and their detail pages. Empty text now reads as `""`, empty numbers as `0`, and currency and status as their column defaults. No migration.
+- `/performance` no longer crashes when an agent has no badges.
+- `GET /analytics/tenants/:tenantID` failed for every tenant; it now returns the average stay and on-time payment rate.
 
 ### Phone sign-in only when SMS is set up
 - The **SMS** option on `/login` is hidden unless `NEXT_PUBLIC_SMS_LOGIN_ENABLED=true` (set it together with `SMSCOUNTRY_ENABLED=true` on the API). Before, it was always shown, and on instances without an SMS provider the code never arrived.

@@ -13,7 +13,7 @@ interface KPIs {
   deals_won: number; revenue: number
   listings_added: number; leads_assigned: number; leads_converted: number
   avg_response_hours: number
-  badges: { key: string; label: string; icon: string }[]
+  badges?: { key: string; label: string; icon: string }[]
 }
 interface Trend {
   metric: string; current: number; prev_month: number; prev_year: number
@@ -151,7 +151,7 @@ export default function AgentPerformancePage() {
             <div className="flex-1 min-w-0">
               <h2 className="text-lg font-semibold text-gray-900">{kpis.agent_name}</h2>
               <div className="flex flex-wrap gap-1.5 mt-1">
-                {kpis.badges.length === 0
+                {!kpis.badges?.length
                   ? <span className="text-xs text-gray-400">No badges this period</span>
                   : kpis.badges.map(b => (
                     <span key={b.key} className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 text-xs font-medium rounded-full">

@@ -121,9 +121,9 @@ func (r *AnalyticsRepository) GetPropertyAnalytics(ctx context.Context, companyI
 func (r *AnalyticsRepository) computePropertyAnalytics(ctx context.Context, companyID uuid.UUID, propertyID uuid.UUID, out *domain.PropertyAnalytics) error {
 	query := `
 		SELECT
-			rp.id, rp.name, rp.property_type, rp.area, rp.units_count,
+			rp.id, rp.name, rp.property_type, COALESCE(rp.area, ''), COALESCE(rp.units_count, 1),
 			COALESCE((SELECT COUNT(*) FROM leases WHERE property_id = rp.id AND status = 'active'), 0),
-			(rp.units_count - COALESCE((SELECT COUNT(*) FROM leases WHERE property_id = rp.id AND status = 'active'), 0)),
+			(COALESCE(rp.units_count, 1) - COALESCE((SELECT COUNT(*) FROM leases WHERE property_id = rp.id AND status = 'active'), 0)),
 			COALESCE((SELECT SUM(l.monthly_rent) FROM leases l WHERE l.property_id = rp.id AND l.status = 'active'), 0),
 			(SELECT COUNT(*) FROM maintenance_tasks WHERE property_id = rp.id AND status IN ('pending', 'scheduled')),
 			(SELECT COUNT(*) FROM leases WHERE property_id = rp.id AND status = 'active'),
@@ -200,10 +200,10 @@ func (r *AnalyticsRepository) computeListPropertiesAnalytics(ctx context.Context
 			rp.id,
 			rp.name,
 			rp.property_type,
-			rp.area,
-			rp.units_count,
+			COALESCE(rp.area, ''),
+			COALESCE(rp.units_count, 1),
 			COALESCE((SELECT COUNT(*) FROM leases WHERE property_id = rp.id AND status = 'active'), 0) as occupied,
-			(rp.units_count - COALESCE((SELECT COUNT(*) FROM leases WHERE property_id = rp.id AND status = 'active'), 0)) as vacant,
+			(COALESCE(rp.units_count, 1) - COALESCE((SELECT COUNT(*) FROM leases WHERE property_id = rp.id AND status = 'active'), 0)) as vacant,
 			COALESCE((SELECT SUM(l.monthly_rent) FROM leases l WHERE l.property_id = rp.id AND l.status = 'active'), 0) as monthly_revenue,
 			(SELECT COUNT(*) FROM maintenance_tasks WHERE property_id = rp.id AND status IN ('pending', 'scheduled')) as pending_maintenance,
 			(SELECT COUNT(*) FROM leases WHERE property_id = rp.id AND status = 'active') as active_leases,
@@ -265,7 +265,7 @@ func (r *AnalyticsRepository) GetTenantPerformance(ctx context.Context, companyI
 		SELECT
 			t.id,
 			COALESCE(t.full_name_en, t.full_name_ar) as name,
-			t.status,
+			COALESCE(t.status, 'active'),
 			(SELECT COUNT(*) FROM leases WHERE tenant_id = t.id) as rental_history,
 			(SELECT COUNT(*) FROM leases WHERE tenant_id = t.id AND status = 'terminated') as terminated_count
 		FROM tenants t
@@ -296,7 +296,7 @@ func (r *AnalyticsRepository) GetTenantPerformance(ctx context.Context, companyI
 
 	// Calculate average stay
 	avgStayQuery := `
-		SELECT COALESCE(AVG(EXTRACT(DAY FROM (end_date - start_date))), 0)
+		SELECT COALESCE(AVG(end_date - start_date), 0)::float8
 		FROM leases
 		WHERE tenant_id = $1 AND status IN ('terminated', 'expired')
 	`
@@ -308,7 +308,7 @@ func (r *AnalyticsRepository) GetTenantPerformance(ctx context.Context, companyI
 	// Calculate payment on-time rate
 	paymentQuery := `
 		SELECT
-			COALESCE(COUNT(*) FILTER (WHERE status = 'received' AND paid_date <= due_date), 0) as on_time,
+			COALESCE(COUNT(*) FILTER (WHERE p.paid_date <= p.due_date), 0) as on_time,
 			COALESCE(COUNT(*), 0) as total
 		FROM payments p
 		JOIN leases l ON p.lease_id = l.id
@@ -376,7 +376,7 @@ func (r *AnalyticsRepository) ListTenantsPerformance(ctx context.Context, compan
 		SELECT
 			t.id,
 			COALESCE(t.full_name_en, t.full_name_ar) as name,
-			t.status,
+			COALESCE(t.status, 'active'),
 			(SELECT COUNT(*) FROM leases WHERE tenant_id = t.id) as rental_history,
 			(SELECT COUNT(*) FROM leases WHERE tenant_id = t.id AND status = 'terminated') as terminated_count
 		FROM tenants t

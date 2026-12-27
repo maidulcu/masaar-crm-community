@@ -30,11 +30,11 @@ func (r *RentalPropertyRepo) List(ctx context.Context, companyID uuid.UUID, page
 	}
 
 	const q = `
-		SELECT id, company_id, name, description, property_type, units_count, area, street_address,
-		       building_number, unit_number, city, emirate, postal_code, total_sqft, bedrooms, bathrooms,
-		       parking_spaces, amenities, purchase_price, purchase_date, market_value, currency, status,
-		       occupancy_status, total_occupied_units, property_deed_url, title_deed_number,
-		       municipality_registration, created_at, updated_at, created_by, updated_by
+		SELECT id, company_id, name, COALESCE(description, ''), property_type, COALESCE(units_count, 1), COALESCE(area, ''), COALESCE(street_address, ''),
+		       COALESCE(building_number, ''), COALESCE(unit_number, ''), COALESCE(city, ''), COALESCE(emirate, ''), COALESCE(postal_code, ''), COALESCE(total_sqft, 0), COALESCE(bedrooms, 0), COALESCE(bathrooms, 0),
+		       COALESCE(parking_spaces, 0), amenities, COALESCE(purchase_price, 0), purchase_date, COALESCE(market_value, 0), COALESCE(currency, 'AED'), COALESCE(status, 'active'),
+		       COALESCE(occupancy_status, 'vacant'), COALESCE(total_occupied_units, 0), COALESCE(property_deed_url, ''), COALESCE(title_deed_number, ''),
+		       COALESCE(municipality_registration, ''), created_at, updated_at, created_by, updated_by
 		FROM rental_properties
 		WHERE company_id = $1
 		ORDER BY created_at DESC
@@ -75,11 +75,11 @@ func (r *RentalPropertyRepo) GetByID(ctx context.Context, id uuid.UUID) (*domain
 		return nil, err
 	}
 	const q = `
-		SELECT id, company_id, name, description, property_type, units_count, area, street_address,
-		       building_number, unit_number, city, emirate, postal_code, total_sqft, bedrooms, bathrooms,
-		       parking_spaces, amenities, purchase_price, purchase_date, market_value, currency, status,
-		       occupancy_status, total_occupied_units, property_deed_url, title_deed_number,
-		       municipality_registration, created_at, updated_at, created_by, updated_by
+		SELECT id, company_id, name, COALESCE(description, ''), property_type, COALESCE(units_count, 1), COALESCE(area, ''), COALESCE(street_address, ''),
+		       COALESCE(building_number, ''), COALESCE(unit_number, ''), COALESCE(city, ''), COALESCE(emirate, ''), COALESCE(postal_code, ''), COALESCE(total_sqft, 0), COALESCE(bedrooms, 0), COALESCE(bathrooms, 0),
+		       COALESCE(parking_spaces, 0), amenities, COALESCE(purchase_price, 0), purchase_date, COALESCE(market_value, 0), COALESCE(currency, 'AED'), COALESCE(status, 'active'),
+		       COALESCE(occupancy_status, 'vacant'), COALESCE(total_occupied_units, 0), COALESCE(property_deed_url, ''), COALESCE(title_deed_number, ''),
+		       COALESCE(municipality_registration, ''), created_at, updated_at, created_by, updated_by
 		FROM rental_properties WHERE id = $1 AND company_id = $2
 	`
 	p := &domain.RentalProperty{}
@@ -198,11 +198,11 @@ func (r *RentalPropertyRepo) ListByArea(ctx context.Context, companyID uuid.UUID
 	}
 
 	const q = `
-		SELECT id, company_id, name, description, property_type, units_count, area, street_address,
-		       building_number, unit_number, city, emirate, postal_code, total_sqft, bedrooms, bathrooms,
-		       parking_spaces, amenities, purchase_price, purchase_date, market_value, currency, status,
-		       occupancy_status, total_occupied_units, property_deed_url, title_deed_number,
-		       municipality_registration, created_at, updated_at, created_by, updated_by
+		SELECT id, company_id, name, COALESCE(description, ''), property_type, COALESCE(units_count, 1), COALESCE(area, ''), COALESCE(street_address, ''),
+		       COALESCE(building_number, ''), COALESCE(unit_number, ''), COALESCE(city, ''), COALESCE(emirate, ''), COALESCE(postal_code, ''), COALESCE(total_sqft, 0), COALESCE(bedrooms, 0), COALESCE(bathrooms, 0),
+		       COALESCE(parking_spaces, 0), amenities, COALESCE(purchase_price, 0), purchase_date, COALESCE(market_value, 0), COALESCE(currency, 'AED'), COALESCE(status, 'active'),
+		       COALESCE(occupancy_status, 'vacant'), COALESCE(total_occupied_units, 0), COALESCE(property_deed_url, ''), COALESCE(title_deed_number, ''),
+		       COALESCE(municipality_registration, ''), created_at, updated_at, created_by, updated_by
 		FROM rental_properties
 		WHERE company_id = $1 AND area = $2
 		ORDER BY created_at DESC

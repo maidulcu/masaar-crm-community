@@ -29,11 +29,11 @@ func (r *TenantRepo) List(ctx context.Context, companyID uuid.UUID, page, limit 
 	}
 
 	const q = `
-		SELECT id, company_id, full_name_en, full_name_ar, email, phone, phone_wa, id_type, id_number,
-		       id_expiry_date, id_document_url, is_verified, verification_status, verification_date,
-		       verified_by, verification_notes, employment_status, employer_name, annual_income,
-		       income_currency, salary_certificate_url, nationality, country_of_origin, permanent_address,
-		       emergency_contact_name, emergency_contact_phone, status, notes, created_at, updated_at,
+		SELECT id, company_id, full_name_en, COALESCE(full_name_ar, ''), COALESCE(email, ''), COALESCE(phone, ''), COALESCE(phone_wa, ''), id_type, COALESCE(id_number, ''),
+		       id_expiry_date, COALESCE(id_document_url, ''), COALESCE(is_verified, FALSE), COALESCE(verification_status, 'pending'), verification_date,
+		       verified_by, COALESCE(verification_notes, ''), COALESCE(employment_status, ''), COALESCE(employer_name, ''), COALESCE(annual_income, 0),
+		       COALESCE(income_currency, 'AED'), COALESCE(salary_certificate_url, ''), COALESCE(nationality, ''), COALESCE(country_of_origin, ''), COALESCE(permanent_address, ''),
+		       COALESCE(emergency_contact_name, ''), COALESCE(emergency_contact_phone, ''), COALESCE(status, 'active'), COALESCE(notes, ''), created_at, updated_at,
 		       created_by, updated_by
 		FROM tenants
 		WHERE company_id = $1
@@ -76,11 +76,11 @@ func (r *TenantRepo) GetByID(ctx context.Context, id uuid.UUID) (*domain.Tenant,
 		return nil, err
 	}
 	const q = `
-		SELECT id, company_id, full_name_en, full_name_ar, email, phone, phone_wa, id_type, id_number,
-		       id_expiry_date, id_document_url, is_verified, verification_status, verification_date,
-		       verified_by, verification_notes, employment_status, employer_name, annual_income,
-		       income_currency, salary_certificate_url, nationality, country_of_origin, permanent_address,
-		       emergency_contact_name, emergency_contact_phone, status, notes, created_at, updated_at,
+		SELECT id, company_id, full_name_en, COALESCE(full_name_ar, ''), COALESCE(email, ''), COALESCE(phone, ''), COALESCE(phone_wa, ''), id_type, COALESCE(id_number, ''),
+		       id_expiry_date, COALESCE(id_document_url, ''), COALESCE(is_verified, FALSE), COALESCE(verification_status, 'pending'), verification_date,
+		       verified_by, COALESCE(verification_notes, ''), COALESCE(employment_status, ''), COALESCE(employer_name, ''), COALESCE(annual_income, 0),
+		       COALESCE(income_currency, 'AED'), COALESCE(salary_certificate_url, ''), COALESCE(nationality, ''), COALESCE(country_of_origin, ''), COALESCE(permanent_address, ''),
+		       COALESCE(emergency_contact_name, ''), COALESCE(emergency_contact_phone, ''), COALESCE(status, 'active'), COALESCE(notes, ''), created_at, updated_at,
 		       created_by, updated_by
 		FROM tenants WHERE id = $1 AND company_id = $2
 	`
@@ -179,11 +179,11 @@ func (r *TenantRepo) GetByIDNumber(ctx context.Context, idNumber string) (*domai
 		return nil, err
 	}
 	const q = `
-		SELECT id, company_id, full_name_en, full_name_ar, email, phone, phone_wa, id_type, id_number,
-		       id_expiry_date, id_document_url, is_verified, verification_status, verification_date,
-		       verified_by, verification_notes, employment_status, employer_name, annual_income,
-		       income_currency, salary_certificate_url, nationality, country_of_origin, permanent_address,
-		       emergency_contact_name, emergency_contact_phone, status, notes, created_at, updated_at,
+		SELECT id, company_id, full_name_en, COALESCE(full_name_ar, ''), COALESCE(email, ''), COALESCE(phone, ''), COALESCE(phone_wa, ''), id_type, COALESCE(id_number, ''),
+		       id_expiry_date, COALESCE(id_document_url, ''), COALESCE(is_verified, FALSE), COALESCE(verification_status, 'pending'), verification_date,
+		       verified_by, COALESCE(verification_notes, ''), COALESCE(employment_status, ''), COALESCE(employer_name, ''), COALESCE(annual_income, 0),
+		       COALESCE(income_currency, 'AED'), COALESCE(salary_certificate_url, ''), COALESCE(nationality, ''), COALESCE(country_of_origin, ''), COALESCE(permanent_address, ''),
+		       COALESCE(emergency_contact_name, ''), COALESCE(emergency_contact_phone, ''), COALESCE(status, 'active'), COALESCE(notes, ''), created_at, updated_at,
 		       created_by, updated_by
 		FROM tenants WHERE id_number = $1 AND company_id = $2
 	`
@@ -212,11 +212,11 @@ func (r *TenantRepo) ListByStatus(ctx context.Context, companyID uuid.UUID, stat
 	}
 
 	const q = `
-		SELECT id, company_id, full_name_en, full_name_ar, email, phone, phone_wa, id_type, id_number,
-		       id_expiry_date, id_document_url, is_verified, verification_status, verification_date,
-		       verified_by, verification_notes, employment_status, employer_name, annual_income,
-		       income_currency, salary_certificate_url, nationality, country_of_origin, permanent_address,
-		       emergency_contact_name, emergency_contact_phone, status, notes, created_at, updated_at,
+		SELECT id, company_id, full_name_en, COALESCE(full_name_ar, ''), COALESCE(email, ''), COALESCE(phone, ''), COALESCE(phone_wa, ''), id_type, COALESCE(id_number, ''),
+		       id_expiry_date, COALESCE(id_document_url, ''), COALESCE(is_verified, FALSE), COALESCE(verification_status, 'pending'), verification_date,
+		       verified_by, COALESCE(verification_notes, ''), COALESCE(employment_status, ''), COALESCE(employer_name, ''), COALESCE(annual_income, 0),
+		       COALESCE(income_currency, 'AED'), COALESCE(salary_certificate_url, ''), COALESCE(nationality, ''), COALESCE(country_of_origin, ''), COALESCE(permanent_address, ''),
+		       COALESCE(emergency_contact_name, ''), COALESCE(emergency_contact_phone, ''), COALESCE(status, 'active'), COALESCE(notes, ''), created_at, updated_at,
 		       created_by, updated_by
 		FROM tenants
 		WHERE company_id = $1 AND status = $2

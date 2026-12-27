@@ -44,7 +44,7 @@ func (r *MaintenanceTaskRepo) Get(ctx context.Context, id uuid.UUID) (*domain.Ma
 	}
 	var task domain.MaintenanceTask
 	err = r.conn.QueryRow(ctx, `
-		SELECT id, company_id, property_id, inspection_id, maintenance_type, description, priority, scheduled_date, due_date, completion_date, contractor_name, contractor_contact, estimated_cost, actual_cost, status, assigned_to, notes, created_by, created_at, updated_at, deleted_at
+		SELECT id, company_id, property_id, inspection_id, maintenance_type, description, priority, scheduled_date, due_date, completion_date, COALESCE(contractor_name, ''), COALESCE(contractor_contact, ''), estimated_cost, actual_cost, status, assigned_to, COALESCE(notes, ''), created_by, created_at, updated_at, deleted_at
 		FROM maintenance_tasks
 		WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL
 	`, id, cid).Scan(
@@ -64,7 +64,7 @@ func (r *MaintenanceTaskRepo) List(ctx context.Context, companyID uuid.UUID, lim
 	}
 
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, property_id, inspection_id, maintenance_type, description, priority, scheduled_date, due_date, completion_date, contractor_name, contractor_contact, estimated_cost, actual_cost, status, assigned_to, notes, created_by, created_at, updated_at, deleted_at
+		SELECT id, company_id, property_id, inspection_id, maintenance_type, description, priority, scheduled_date, due_date, completion_date, COALESCE(contractor_name, ''), COALESCE(contractor_contact, ''), estimated_cost, actual_cost, status, assigned_to, COALESCE(notes, ''), created_by, created_at, updated_at, deleted_at
 		FROM maintenance_tasks
 		WHERE company_id = $1 AND deleted_at IS NULL
 		ORDER BY due_date ASC NULLS LAST, CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, created_at DESC, id
@@ -98,7 +98,7 @@ func (r *MaintenanceTaskRepo) ListByProperty(ctx context.Context, propertyID uui
 	}
 
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, property_id, inspection_id, maintenance_type, description, priority, scheduled_date, due_date, completion_date, contractor_name, contractor_contact, estimated_cost, actual_cost, status, assigned_to, notes, created_by, created_at, updated_at, deleted_at
+		SELECT id, company_id, property_id, inspection_id, maintenance_type, description, priority, scheduled_date, due_date, completion_date, COALESCE(contractor_name, ''), COALESCE(contractor_contact, ''), estimated_cost, actual_cost, status, assigned_to, COALESCE(notes, ''), created_by, created_at, updated_at, deleted_at
 		FROM maintenance_tasks
 		WHERE property_id = $1 AND company_id = $4 AND deleted_at IS NULL
 		ORDER BY due_date ASC NULLS LAST, CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, created_at DESC, id
@@ -128,7 +128,7 @@ func (r *MaintenanceTaskRepo) ListByStatus(ctx context.Context, companyID uuid.U
 	}
 
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, property_id, inspection_id, maintenance_type, description, priority, scheduled_date, due_date, completion_date, contractor_name, contractor_contact, estimated_cost, actual_cost, status, assigned_to, notes, created_by, created_at, updated_at, deleted_at
+		SELECT id, company_id, property_id, inspection_id, maintenance_type, description, priority, scheduled_date, due_date, completion_date, COALESCE(contractor_name, ''), COALESCE(contractor_contact, ''), estimated_cost, actual_cost, status, assigned_to, COALESCE(notes, ''), created_by, created_at, updated_at, deleted_at
 		FROM maintenance_tasks
 		WHERE company_id = $1 AND status = $2 AND deleted_at IS NULL
 		ORDER BY due_date ASC NULLS LAST, CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, created_at DESC, id
@@ -204,7 +204,7 @@ func (r *MaintenanceTaskRepo) GetPhotos(ctx context.Context, taskID uuid.UUID) (
 		return nil, err
 	}
 	rows, err := r.conn.Query(ctx, `
-		SELECT p.id, p.task_id, p.photo_url, p.uploaded_at, p.photo_stage
+		SELECT p.id, p.task_id, p.photo_url, p.uploaded_at, COALESCE(p.photo_stage, '')
 		FROM maintenance_photos p JOIN maintenance_tasks t ON t.id = p.task_id
 		WHERE p.task_id = $1 AND t.company_id = $2
 		ORDER BY p.uploaded_at ASC
