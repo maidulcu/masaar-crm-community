@@ -353,7 +353,7 @@ func webhooksSection(schemas map[string]any) map[string]any {
 		out[ev.Name] = map[string]any{"post": map[string]any{
 			"operationId": "webhook" + operationID("", "/"+ev.Name),
 			"summary":     ev.Name,
-			"description": ev.Description + " Retried up to 3 times (after 1 s and 4 s) until the URL answers 2xx.",
+			"description": ev.Description + " Retried for about 21 hours (8 attempts, further and further apart) until the URL answers 2xx.",
 			"parameters":  params,
 			"security":    []any{}, // authenticated by webhook-signature
 			"requestBody": map[string]any{"required": true, "content": map[string]any{"application/json": map[string]any{

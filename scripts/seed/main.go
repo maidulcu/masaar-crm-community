@@ -1041,9 +1041,9 @@ func main() {
 		logged("WebhookSub", w.name)
 
 		exec(ctx, pool, `
-			INSERT INTO webhook_deliveries (id,subscription_id,event,payload,status,response_code)
-			VALUES ($1,$2,'lead.created','{}','delivered',200) ON CONFLICT (id) DO NOTHING
-		`, id("wh-del", w.id.String()), w.id)
+			INSERT INTO webhook_deliveries (id,subscription_id,company_id,event,payload,status,response_code)
+			VALUES ($1,$2,$3,'lead.created','{}','success',200) ON CONFLICT (id) DO NOTHING
+		`, id("wh-del", w.id.String()), w.id, companyID)
 	}
 
 	// ══════════════════════════════════════════════════════════════════════════

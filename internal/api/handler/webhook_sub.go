@@ -2,12 +2,14 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/url"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/maidulcu/masaar-crm/internal/domain"
 	"github.com/maidulcu/masaar-crm/internal/repo"
 	"github.com/maidulcu/masaar-crm/internal/webhook"
@@ -237,11 +239,12 @@ func (h *WebhookSubHandler) Delete(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-// TestWebhook sends a test ping to verify the endpoint is reachable
+// TestWebhook sends a test ping to one subscription, whatever events it listens for
 // @Summary Send test webhook
 // @Tags Settings
 // @Param id path string true "Subscription ID"
 // @Success 200 {object} map[string]string
+// @Failure 404 {object} map[string]string
 // @Security Bearer
 // @Router /api/v1/settings/webhooks/{id}/test [post]
 func (h *WebhookSubHandler) Test(c *fiber.Ctx) error {
@@ -250,15 +253,20 @@ func (h *WebhookSubHandler) Test(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "only admins can test webhooks"})
 	}
 
-	companyID := c.Locals("company_id").(string)
-	compID, err := uuid.Parse(companyID)
+	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid company id"})
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid webhook id"})
 	}
 
-	h.dispatcher.Dispatch(compID, webhook.EventTest, fiber.Map{
+	err = h.dispatcher.DispatchTo(c.Context(), id, webhook.EventTest, fiber.Map{
 		"message": "This is a test event from Masaar CRM",
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "webhook not found"})
+	}
+	if err != nil {
+		return serverError(c, err)
+	}
 
 	return c.JSON(fiber.Map{"message": "test event dispatched"})
 }

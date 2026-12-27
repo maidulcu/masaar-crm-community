@@ -585,7 +585,7 @@ Verify the raw request body, before any JSON parsing.
 
 **Legacy header.** Requests also still carry `X-Masaar-Signature: sha256=<hex HMAC-SHA256 of the body, keyed with the secret string>`, plus `X-Masaar-Event` and `X-Masaar-Delivery` (now the same as `webhook-id`). Existing receivers keep working; new ones should use the headers above.
 
-Delivery retries: 3 attempts with 1s / 4s backoff. Failures tracked in `webhook_deliveries` table. Redirects are not followed: a `3xx` answer is recorded as a failed delivery (and not retried), so register the final URL.
+Delivery: events are queued in the database (`webhook_deliveries`), so a restart does not lose them. Any answer other than `2xx`, or none within 10 seconds, is retried after 5 s, 1 min, 5 min, 30 min, 2 h, 6 h and 12 h (8 attempts over about 21 hours), then marked failed. Each subscription gets one request at a time. Events normally arrive in order, but a retried one arrives after newer events, so compare `timestamp` if order matters. Delivery is at least once: skip a `webhook-id` you have already handled. Deliveries are kept for 30 days. Redirects are not followed: a `3xx` answer is recorded as a failed delivery (and not retried), so register the final URL.
 
 ---
 

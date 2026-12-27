@@ -72,40 +72,6 @@ func (r *WebhookRepo) List(ctx context.Context, companyID uuid.UUID) ([]WebhookS
 	return subs, rows.Err()
 }
 
-// ListActiveForEvent returns all active subscriptions that listen for a given event.
-func (r *WebhookRepo) ListActiveForEvent(ctx context.Context, companyID uuid.UUID, event string) ([]WebhookSubscription, error) {
-	rows, err := r.db.Query(ctx,
-		`SELECT id, company_id, name, url, events, secret, active, created_at
-		 FROM webhook_subscriptions
-		 WHERE company_id = $1
-		   AND active = TRUE
-		   AND (events = '' OR events ILIKE $2)`,
-		companyID, "%"+event+"%",
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var subs []WebhookSubscription
-	for rows.Next() {
-		var s WebhookSubscription
-		var eventsStr string
-		if err := rows.Scan(&s.ID, &s.CompanyID, &s.Name, &s.URL, &eventsStr, &s.Secret, &s.Active, &s.CreatedAt); err != nil {
-			return nil, err
-		}
-		s.Events = parseEvents(eventsStr)
-		// Double-check exact match (ILIKE can produce false positives on partial names)
-		for _, e := range s.Events {
-			if e == event || e == "*" {
-				subs = append(subs, s)
-				break
-			}
-		}
-	}
-	return subs, rows.Err()
-}
-
 func (r *WebhookRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	cid, err := tenant.From(ctx)
 	if err != nil {
@@ -113,23 +79,6 @@ func (r *WebhookRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	}
 	_, err = r.db.Exec(ctx, `DELETE FROM webhook_subscriptions WHERE id = $1 AND company_id = $2`, id, cid)
 	return err
-}
-
-func (r *WebhookRepo) RecordDelivery(ctx context.Context, subscriptionID uuid.UUID, event string, payload []byte, statusCode int, success bool) {
-	status := "success"
-	if !success {
-		status = "failed"
-	}
-	r.db.Exec(ctx,
-		`INSERT INTO webhook_deliveries (subscription_id, event, payload, status, response_code, attempts, delivered_at)
-		 VALUES ($1, $2, $3, $4, $5, 1, NOW())`,
-		subscriptionID, event, payload, status, statusCode,
-	)
-	if success {
-		r.db.Exec(ctx, `UPDATE webhook_subscriptions SET last_fired_at = NOW(), failure_count = 0 WHERE id = $1`, subscriptionID)
-	} else {
-		r.db.Exec(ctx, `UPDATE webhook_subscriptions SET failure_count = failure_count + 1 WHERE id = $1`, subscriptionID)
-	}
 }
 
 func parseEvents(s string) []string {
