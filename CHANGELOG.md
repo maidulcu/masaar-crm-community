@@ -9,9 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.0] - Unreleased
 
-### Go security update
-- Go 1.26.10 → 1.26.12, which fixes the standard-library vulnerabilities `govulncheck` reported. Builds with `GOTOOLCHAIN=auto` download it on their own; otherwise update Go first.
-
 ### Outbound webhooks survive restarts and longer outages
 
 Migration 0090 (adds queue columns to `webhook_deliveries`; past deliveries are not sent again).
