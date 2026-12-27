@@ -17,7 +17,7 @@ interface AgentKPIs {
   leads_assigned: number
   leads_converted: number
   avg_response_hours: number
-  badges: { key: string; label: string; icon: string }[]
+  badges?: { key: string; label: string; icon: string }[]
 }
 
 const METRICS = [
@@ -118,7 +118,7 @@ export default function LeaderboardPage() {
                 <p className="text-sm font-semibold text-gray-800 truncate">{board[0].agent_name}</p>
                 <p className="text-xs font-bold text-amber-600 mt-1">{metric === 'revenue' ? `${companyCurrency()} ${fmtK(board[0].revenue)}` : metricDisplay(board[0], metric)}</p>
                 <div className="flex flex-wrap justify-center gap-1 mt-2">
-                  {board[0].badges.slice(0,3).map(b => (
+                  {(board[0].badges ?? []).slice(0,3).map(b => (
                     <span key={b.key} title={b.label} className="text-sm">{b.icon}</span>
                   ))}
                 </div>
@@ -167,7 +167,7 @@ export default function LeaderboardPage() {
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-gray-800 truncate">{agent.agent_name}</p>
                         <div className="flex gap-0.5">
-                          {agent.badges.map(b => <span key={b.key} title={b.label} className="text-xs">{b.icon}</span>)}
+                          {agent.badges?.map(b => <span key={b.key} title={b.label} className="text-xs">{b.icon}</span>)}
                         </div>
                       </div>
                     </div>

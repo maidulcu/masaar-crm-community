@@ -62,7 +62,7 @@ func (r *NotificationRepo) ListByUser(ctx context.Context, userID uuid.UUID, pag
 	}
 
 	query := `
-		SELECT id, user_id, type, title, body, read, data, created_at
+		SELECT id, user_id, type, title, body, read, COALESCE(data, ''), created_at
 		FROM notifications
 		WHERE user_id = $1 AND company_id = $4
 		ORDER BY created_at DESC

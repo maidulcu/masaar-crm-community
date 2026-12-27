@@ -37,7 +37,7 @@ func (r *ExpenseRepository) CreateCategory(ctx context.Context, cat *domain.Expe
 
 func (r *ExpenseRepository) ListCategories(ctx context.Context, companyID uuid.UUID) ([]domain.ExpenseCategory, error) {
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, category_name, category_type, description, created_at
+		SELECT id, company_id, category_name, category_type, COALESCE(description, ''), created_at
 		FROM expense_categories
 		WHERE company_id = $1
 		ORDER BY category_name
@@ -83,7 +83,7 @@ func (r *ExpenseRepository) GetExpense(ctx context.Context, expenseID uuid.UUID)
 	}
 	var exp domain.Expense
 	err = r.conn.QueryRow(ctx, `
-		SELECT id, company_id, category_id, property_id, tenant_id, amount, currency, expense_date, description, vendor_name, vendor_contact, payment_method, payment_status, receipt_url, notes, created_by, created_at, updated_at, deleted_at
+		SELECT id, company_id, category_id, property_id, tenant_id, amount, COALESCE(currency, 'AED'), expense_date, COALESCE(description, ''), COALESCE(vendor_name, ''), COALESCE(vendor_contact, ''), COALESCE(payment_method, ''), COALESCE(payment_status, ''), COALESCE(receipt_url, ''), COALESCE(notes, ''), created_by, created_at, updated_at, deleted_at
 		FROM expenses
 		WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL
 	`, expenseID, cid).Scan(
@@ -103,7 +103,7 @@ func (r *ExpenseRepository) ListExpenses(ctx context.Context, companyID uuid.UUI
 	}
 
 	rows, err := r.conn.Query(ctx, `
-		SELECT id, company_id, category_id, property_id, tenant_id, amount, currency, expense_date, description, vendor_name, vendor_contact, payment_method, payment_status, receipt_url, notes, created_by, created_at, updated_at, deleted_at
+		SELECT id, company_id, category_id, property_id, tenant_id, amount, COALESCE(currency, 'AED'), expense_date, COALESCE(description, ''), COALESCE(vendor_name, ''), COALESCE(vendor_contact, ''), COALESCE(payment_method, ''), COALESCE(payment_status, ''), COALESCE(receipt_url, ''), COALESCE(notes, ''), created_by, created_at, updated_at, deleted_at
 		FROM expenses
 		WHERE company_id = $1 AND deleted_at IS NULL
 		ORDER BY expense_date DESC, created_at DESC, id
@@ -187,7 +187,7 @@ func (r *ExpenseRepository) GetApprovalByExpense(ctx context.Context, expenseID 
 	}
 	var approval domain.ExpenseApproval
 	err = r.conn.QueryRow(ctx, `
-		SELECT a.id, a.expense_id, a.approval_status, a.approved_by, a.approval_comments, a.approval_date, a.created_at
+		SELECT a.id, a.expense_id, a.approval_status, a.approved_by, COALESCE(a.approval_comments, ''), a.approval_date, a.created_at
 		FROM expense_approvals a
 		JOIN expenses e ON e.id = a.expense_id
 		WHERE a.expense_id = $1 AND e.company_id = $2
