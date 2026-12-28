@@ -1,11 +1,13 @@
 package handler
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/maidulcu/masaar-crm/internal/domain"
 	"github.com/maidulcu/masaar-crm/internal/jurisdiction"
 	"github.com/maidulcu/masaar-crm/internal/repo"
@@ -25,17 +27,20 @@ func NewSettingsHandler(apiSettingsRepo *repo.SettingsRepo, companySettingsRepo 
 
 // GetBOS24Settings retrieves the BOS24 API token configuration
 // @Summary Get Waqov data API settings
-// @Description Retrieve Waqov data API token (admin only). Used to check if integration is configured.
+// @Description Retrieve Waqov data API token (admin only). Used to check if integration is configured: setting_value is empty when no token is saved.
 // @Tags Settings
 // @Produce json
 // @Success 200 {object} domain.APISetting
 // @Failure 401 {object} map[string]string
-// @Failure 404 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /api/v1/settings/bos24 [get]
 // @Security Bearer
 func (h *SettingsHandler) GetBOS24Settings(c *fiber.Ctx) error {
 	setting, err := h.apiSettingsRepo.Get(c.Context(), "bos24_api_token")
+	if errors.Is(err, pgx.ErrNoRows) {
+		// No row until a company first saves a token: not configured, not an error.
+		return c.JSON(domain.APISetting{SettingKey: "bos24_api_token"})
+	}
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "failed to retrieve settings",

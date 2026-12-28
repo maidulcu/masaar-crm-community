@@ -23307,7 +23307,7 @@
     },
     "/api/v1/settings/bos24": {
       "get": {
-        "description": "Retrieve Waqov data API token (admin only). Used to check if integration is configured.",
+        "description": "Retrieve Waqov data API token (admin only). Used to check if integration is configured: setting_value is empty when no token is saved.",
         "operationId": "getSettingsBos24",
         "responses": {
           "200": {
@@ -23332,19 +23332,6 @@
               }
             },
             "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Not Found"
           },
           "500": {
             "content": {

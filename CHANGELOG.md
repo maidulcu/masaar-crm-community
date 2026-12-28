@@ -35,6 +35,13 @@ Migration 0089 (adds `leads.first_contacted_at` and fills it and `last_contacted
 - `/performance` no longer crashes when an agent has no badges.
 - `GET /analytics/tenants/:tenantID` failed for every tenant; it now returns the average stay and on-time payment rate.
 
+### Settings load for every company
+
+Migration 0091 (adds the missing `company_settings` row to companies that have none).
+
+- `GET /settings/company` answered `500` for a company without a settings row, and its other settings could not be saved. Every company now has one.
+- `GET /settings/bos24` answered `500` until a company saved its first token. It now returns an empty `setting_value`.
+
 ### Phone sign-in only when SMS is set up
 - The **SMS** option on `/login` is hidden unless `NEXT_PUBLIC_SMS_LOGIN_ENABLED=true` (set it together with `SMSCOUNTRY_ENABLED=true` on the API). Before, it was always shown, and on instances without an SMS provider the code never arrived.
 
