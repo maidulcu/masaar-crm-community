@@ -4847,8 +4847,8 @@ paths:
       - Settings
   /api/v1/settings/bos24:
     get:
-      description: Retrieve Waqov data API token (admin only). Used to check if integration
-        is configured.
+      description: 'Retrieve Waqov data API token (admin only). Used to check if integration
+        is configured: setting_value is empty when no token is saved.'
       produces:
       - application/json
       responses:
@@ -4858,12 +4858,6 @@ paths:
             $ref: '#/definitions/domain.APISetting'
         "401":
           description: Unauthorized
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Not Found
           schema:
             additionalProperties:
               type: string

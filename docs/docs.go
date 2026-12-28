@@ -2275,7 +2275,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Retrieve Waqov data API token (admin only). Used to check if integration is configured.",
+                "description": "Retrieve Waqov data API token (admin only). Used to check if integration is configured: setting_value is empty when no token is saved.",
                 "produces": [
                     "application/json"
                 ],
@@ -2292,15 +2292,6 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
